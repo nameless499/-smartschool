@@ -6,7 +6,7 @@ import 'package:fl_chart/fl_chart.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
-import '../../widgets/app_drawer.dart';
+import '../../widgets/app_drawer_menu_button.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -45,6 +45,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   Future<void> _loadData() async {
+    if (mounted) {
+      setState(() => _isLoading = true);
+    }
+
     try {
       final requests = await _repository.getAllRequests();
 
@@ -52,10 +56,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
       setState(() {
         _allRequests = requests;
+        _calculateChartData();
+        _calculateMostRequested();
         _isLoading = false;
       });
-
-      _processData();
     } catch (e) {
       if (!mounted) return;
 
@@ -67,15 +71,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
     }
   }
 
-  void _processData() {
-    _calculateChartData();
-    _calculateMostRequested();
-  }
-
   void _calculateChartData() {
     final now = DateTime.now();
     final spots = <FlSpot>[];
     final labels = <String>[];
+
     double maxVal = 5;
 
     _bucketRequests.clear();
@@ -92,15 +92,18 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
         final requests = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-          return local.isAfter(date) && local.isBefore(nextDate);
+
+          return !local.isBefore(date) && local.isBefore(nextDate);
         }).toList();
 
         final index = 6 - i;
 
         _bucketRequests[index] = requests;
+
         spots.add(FlSpot(index.toDouble(), requests.length.toDouble()));
 
         const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
         labels.add(days[date.weekday - 1]);
 
         if (requests.length > maxVal) {
@@ -110,17 +113,21 @@ class _AdminDashboardState extends State<AdminDashboard> {
     } else if (_filterMode == 'Weekly') {
       for (int i = 3; i >= 0; i--) {
         final endDate = now.subtract(Duration(days: i * 7));
+
         final startDate = endDate.subtract(const Duration(days: 7));
 
         final requests = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-          return local.isAfter(startDate) && local.isBefore(endDate);
+
+          return local.isAfter(startDate) && !local.isAfter(endDate);
         }).toList();
 
         final index = 3 - i;
 
         _bucketRequests[index] = requests;
+
         spots.add(FlSpot(index.toDouble(), requests.length.toDouble()));
+
         labels.add('Wk ${4 - i}');
 
         if (requests.length > maxVal) {
@@ -130,16 +137,19 @@ class _AdminDashboardState extends State<AdminDashboard> {
     } else {
       for (int i = 5; i >= 0; i--) {
         final date = DateTime(now.year, now.month - i, 1);
+
         final nextDate = DateTime(now.year, now.month - i + 1, 1);
 
         final requests = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-          return local.isAfter(date) && local.isBefore(nextDate);
+
+          return !local.isBefore(date) && local.isBefore(nextDate);
         }).toList();
 
         final index = 5 - i;
 
         _bucketRequests[index] = requests;
+
         spots.add(FlSpot(index.toDouble(), requests.length.toDouble()));
 
         const months = [
@@ -165,13 +175,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
       }
     }
 
-    if (!mounted) return;
-
-    setState(() {
-      _chartSpots = spots;
-      _xAxisLabels = labels;
-      _maxY = maxVal + 2;
-    });
+    _chartSpots = spots;
+    _xAxisLabels = labels;
+    _maxY = maxVal + 2;
   }
 
   void _calculateMostRequested() {
@@ -184,11 +190,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     final sorted = counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
-    if (!mounted) return;
-
-    setState(() {
-      _mostRequested = sorted.take(5).toList();
-    });
+    _mostRequested = sorted.take(5).toList();
   }
 
   int get _todayRequests {
@@ -204,12 +206,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   int get _documentTypes =>
-      _allRequests.map((request) => request.documentName).toSet().length;
+      _allRequests.map((r) => r.documentName).toSet().length;
 
   String get _firstName {
     final name = context.watch<AuthProvider>().profile?.fullName;
 
-    if (name == null || name.trim().isEmpty) return 'Admin';
+    if (name == null || name.trim().isEmpty) {
+      return 'Admin';
+    }
 
     return name.trim().split(' ').first;
   }
@@ -370,12 +374,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
               backgroundColor: Colors.grey.shade100,
               side: BorderSide.none,
               onSelected: (value) {
-                if (value) {
-                  setState(() {
-                    _filterMode = mode;
-                  });
+                if (!value) return;
+
+                setState(() {
+                  _filterMode = mode;
                   _calculateChartData();
-                }
+                });
               },
             ),
           );
@@ -431,7 +435,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       gradient: LinearGradient(
                         colors: [
                           chartGreen.withValues(alpha: 0.2),
-                          chartGreen.withValues(alpha: 0.0),
+                          chartGreen.withValues(alpha: 0),
                         ],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
@@ -554,7 +558,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
         maxContentWidth: 250,
         fitInsideHorizontally: true,
         fitInsideVertically: true,
-        getTooltipItems: (List<LineBarSpot> touchedBarSpots) {
+        getTooltipItems: (touchedBarSpots) {
           return touchedBarSpots.map((barSpot) {
             final index = barSpot.x.toInt();
             final requests = _bucketRequests[index] ?? [];
@@ -568,6 +572,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
               final endDate = DateTime.now().subtract(
                 Duration(days: (3 - index) * 7),
               );
+
               final startDate = endDate.subtract(const Duration(days: 7));
 
               title = '${_formatDate(startDate)} - ${_formatDate(endDate)}';
@@ -705,6 +710,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
       children: _mostRequested.asMap().entries.map((item) {
         final index = item.key;
         final entry = item.value;
+
         final percentage = total == 0 ? 0.0 : entry.value / total;
 
         return Padding(
@@ -776,8 +782,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
     return Scaffold(
       backgroundColor: background,
-      drawer: const AppDrawer(),
+
+      // The old drawer has been removed.
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const AppDrawerMenuButton(),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         elevation: 0,
@@ -803,6 +812,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           child: Container(color: const Color(0xFFE8EFEA), height: 1),
         ),
       ),
+
       body: RefreshIndicator(
         onRefresh: _loadData,
         color: primary,
@@ -834,9 +844,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       color: Colors.grey.shade600,
                     ),
                   ),
+
                   const SizedBox(height: 22),
 
-                  // SUMMARY CARDS
                   Wrap(
                     spacing: 12,
                     runSpacing: 12,
@@ -867,7 +877,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
                   const SizedBox(height: 26),
 
-                  // REQUEST VOLUME
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(24),
@@ -897,18 +906,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         _buildFilter(),
                         const SizedBox(height: 24),
 
-                        // CHART AND RECENT REQUESTS
                         LayoutBuilder(
                           builder: (context, constraints) {
-                            final visibleRequests = <DocumentRequest>[];
-
-                            for (final requests in _bucketRequests.values) {
-                              visibleRequests.addAll(requests);
-                            }
-
-                            visibleRequests.sort(
-                              (a, b) => b.createdAt.compareTo(a.createdAt),
-                            );
+                            final visibleRequests =
+                                _bucketRequests.values
+                                    .expand((requests) => requests)
+                                    .toList()
+                                  ..sort(
+                                    (a, b) =>
+                                        b.createdAt.compareTo(a.createdAt),
+                                  );
 
                             if (constraints.maxWidth > 600) {
                               return Row(
@@ -941,7 +948,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
                   const SizedBox(height: 20),
 
-                  // MOST REQUESTED DOCUMENTS
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(18),
@@ -971,6 +977,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                   ),
 
                   const SizedBox(height: 30),
+
                   Center(
                     child: Text(
                       'SmartSchool • Medina Ipil College',

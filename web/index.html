@@ -6,17 +6,31 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="SmartSchool - Student Academic Document Request with Chatbot Support for Medina Ipil College.">
 
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="SmartSchool">
+  <meta
+    name="description"
+    content="SmartSchool - Student Academic Document Request with Chatbot Support for Medina Ipil College."
+  >
+
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <!-- Mobile App Settings -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="SmartSchool">
+
+  <!-- SmartSchool Browser Tab Logo -->
   <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="shortcut icon" type="image/png" href="favicon.png">
+
+  <!-- SmartSchool Mobile Icon -->
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Web App Manifest -->
   <link rel="manifest" href="manifest.json">
 
+  <!-- Browser Tab Title -->
   <title>SmartSchool</title>
 
   <style>
@@ -79,6 +93,7 @@
   <!-- Android Installation Popup -->
   <div id="install-popup">
     <div id="install-card">
+
       <h2>Install SmartSchool</h2>
 
       <p>
@@ -96,16 +111,18 @@
       <button id="close-install" onclick="closeInstallPopup()">
         Maybe Later
       </button>
+
     </div>
   </div>
 
+  <!-- Installation Popup Script -->
   <script>
     function closeInstallPopup() {
       document.getElementById('install-popup').style.display = 'none';
     }
 
     // Show popup only on Android phones.
-    // This basic version cannot reliably detect an installed APK.
+    // This does not reliably detect whether the APK is installed.
     (function () {
       const isAndroid = /Android/i.test(navigator.userAgent);
       const isMobile = /Mobile/i.test(navigator.userAgent);
@@ -116,7 +133,7 @@
     })();
   </script>
 
-  <!-- Flutter application -->
+  <!-- Flutter Application -->
   <script src="flutter_bootstrap.js" async></script>
 
 </body>

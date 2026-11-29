@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'dart:math';
+
 import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
-import '../../widgets/app_drawer.dart';
+import '../../widgets/app_drawer_menu_button.dart';
 import '../../widgets/notification_bell.dart';
 
 class RegistrarDashboard extends StatefulWidget {
@@ -23,21 +22,16 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
   bool _isLoading = true;
   List<DocumentRequest> _allRequests = [];
 
-  // Filter State
-  String _filterMode = 'Daily'; // 'Daily', 'Weekly', 'Monthly'
+  String _filterMode = 'Daily';
 
-  // Chart Data
   List<FlSpot> _chartSpots = [];
   List<String> _xAxisLabels = [];
   double _maxY = 5;
 
-  // Map to store requests for the tooltip and the side list
   final Map<int, List<DocumentRequest>> _bucketRequests = {};
 
-  // Most Requested Data
   List<MapEntry<String, int>> _mostRequested = [];
 
-  // Actionable Stats
   int _pendingCount = 0;
   int _processingCount = 0;
   int _completedCount = 0;
@@ -60,40 +54,44 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
       int processing = 0;
       int completed = 0;
 
-      for (var req in requests) {
+      for (final req in requests) {
         final status = req.status.toLowerCase();
+
         if (status == 'pending') pending++;
         if (status == 'processing') processing++;
         if (status == 'completed') completed++;
       }
 
-      if (mounted) {
-        setState(() {
-          _allRequests = requests;
-          _pendingCount = pending;
-          _processingCount = processing;
-          _completedCount = completed;
+      if (!mounted) return;
 
-          _calculateChartData();
-          _calculateMostRequested();
+      setState(() {
+        _allRequests = requests;
+        _pendingCount = pending;
+        _processingCount = processing;
+        _completedCount = completed;
 
-          _isLoading = false;
-        });
-      }
+        _calculateChartData();
+        _calculateMostRequested();
+
+        _isLoading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to load stats: $e')));
-      }
+      if (!mounted) return;
+
+      setState(() => _isLoading = false);
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to load stats: $e')));
     }
   }
 
   void _calculateChartData() {
     final now = DateTime.now();
-    List<FlSpot> spots = [];
-    List<String> labels = [];
+
+    final spots = <FlSpot>[];
+    final labels = <String>[];
+
     double maxVal = 5;
 
     _bucketRequests.clear();
@@ -105,46 +103,68 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
           now.month,
           now.day,
         ).subtract(Duration(days: i));
+
         final nextDate = date.add(const Duration(days: 1));
 
-        final reqsForDay = _allRequests.where((r) {
+        final reqs = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-          return local.isAfter(date) && local.isBefore(nextDate);
+          return !local.isBefore(date) && local.isBefore(nextDate);
         }).toList();
 
-        _bucketRequests[6 - i] = reqsForDay;
-        spots.add(FlSpot((6 - i).toDouble(), reqsForDay.length.toDouble()));
+        final index = 6 - i;
+
+        _bucketRequests[index] = reqs;
+
+        spots.add(FlSpot(index.toDouble(), reqs.length.toDouble()));
+
         const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
         labels.add(days[date.weekday - 1]);
-        if (reqsForDay.length > maxVal) maxVal = reqsForDay.length.toDouble();
+
+        if (reqs.length > maxVal) {
+          maxVal = reqs.length.toDouble();
+        }
       }
     } else if (_filterMode == 'Weekly') {
       for (int i = 3; i >= 0; i--) {
         final endDate = now.subtract(Duration(days: i * 7));
+
         final startDate = endDate.subtract(const Duration(days: 7));
 
-        final reqsForWeek = _allRequests.where((r) {
+        final reqs = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-          return local.isAfter(startDate) && local.isBefore(endDate);
+          return local.isAfter(startDate) && !local.isAfter(endDate);
         }).toList();
 
-        _bucketRequests[3 - i] = reqsForWeek;
-        spots.add(FlSpot((3 - i).toDouble(), reqsForWeek.length.toDouble()));
+        final index = 3 - i;
+
+        _bucketRequests[index] = reqs;
+
+        spots.add(FlSpot(index.toDouble(), reqs.length.toDouble()));
+
         labels.add('Wk ${4 - i}');
-        if (reqsForWeek.length > maxVal) maxVal = reqsForWeek.length.toDouble();
+
+        if (reqs.length > maxVal) {
+          maxVal = reqs.length.toDouble();
+        }
       }
     } else {
       for (int i = 5; i >= 0; i--) {
         final date = DateTime(now.year, now.month - i, 1);
+
         final nextDate = DateTime(now.year, now.month - i + 1, 1);
 
-        final reqsForMonth = _allRequests.where((r) {
+        final reqs = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-          return local.isAfter(date) && local.isBefore(nextDate);
+          return !local.isBefore(date) && local.isBefore(nextDate);
         }).toList();
 
-        _bucketRequests[5 - i] = reqsForMonth;
-        spots.add(FlSpot((5 - i).toDouble(), reqsForMonth.length.toDouble()));
+        final index = 5 - i;
+
+        _bucketRequests[index] = reqs;
+
+        spots.add(FlSpot(index.toDouble(), reqs.length.toDouble()));
+
         const months = [
           'Jan',
           'Feb',
@@ -159,9 +179,12 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
           'Nov',
           'Dec',
         ];
+
         labels.add(months[date.month - 1]);
-        if (reqsForMonth.length > maxVal)
-          maxVal = reqsForMonth.length.toDouble();
+
+        if (reqs.length > maxVal) {
+          maxVal = reqs.length.toDouble();
+        }
       }
     }
 
@@ -172,7 +195,8 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
 
   void _calculateMostRequested() {
     final Map<String, int> counts = {};
-    for (var req in _allRequests) {
+
+    for (final req in _allRequests) {
       counts[req.documentName] = (counts[req.documentName] ?? 0) + 1;
     }
 
@@ -197,6 +221,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
       'Nov',
       'Dec',
     ];
+
     return '${months[date.month - 1]} ${date.day}';
   }
 
@@ -215,6 +240,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
       'November',
       'December',
     ];
+
     return months[month - 1];
   }
 
@@ -225,7 +251,10 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
 
     return Scaffold(
       backgroundColor: _bgColor,
+
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const AppDrawerMenuButton(),
         title: Text(
           'Registrar Dashboard',
           style: GoogleFonts.poppins(
@@ -238,7 +267,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
         iconTheme: const IconThemeData(color: _brandGreenDark),
         actions: const [NotificationBell(), SizedBox(width: 16)],
       ),
-      drawer: const AppDrawer(),
+
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadData,
@@ -252,315 +281,16 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // GREETING
-                    Text(
-                      'Welcome, ${profile?.fullName.split(' ').first ?? 'Registrar'}!',
-                      style: GoogleFonts.poppins(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                        color: _brandGreenDark,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Here is the overview of student requests.',
-                      style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
+                    _buildGreeting(profile?.fullName),
                     const SizedBox(height: 32),
 
-                    // QUICK STATS
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildStatCard(
-                            'Pending',
-                            _pendingCount.toString(),
-                            Icons.pending_actions_rounded,
-                            Colors.orange,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _buildStatCard(
-                            'Processing',
-                            _processingCount.toString(),
-                            Icons.autorenew_rounded,
-                            Colors.blue,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _buildStatCard(
-                            'Completed',
-                            _completedCount.toString(),
-                            Icons.check_circle_rounded,
-                            Colors.green,
-                          ),
-                        ),
-                      ],
-                    ),
+                    _buildQuickStats(),
                     const SizedBox(height: 32),
 
-                    // CHART CARD
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: isDesktop
-                            ? [
-                                BoxShadow(
-                                  color: _brandGreen.withValues(alpha: 0.05),
-                                  blurRadius: 30,
-                                  spreadRadius: 5,
-                                  offset: const Offset(0, 15),
-                                ),
-                              ]
-                            : [],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(24.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: _brandGreen.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(
-                                    Icons.show_chart_rounded,
-                                    color: _brandGreen,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Text(
-                                  'Request Volume',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: _brandGreenDark,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-
-                            // Chips
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: ['Daily', 'Weekly', 'Monthly'].map((
-                                  mode,
-                                ) {
-                                  final isSelected = _filterMode == mode;
-                                  return Padding(
-                                    padding: const EdgeInsets.only(right: 8.0),
-                                    child: ChoiceChip(
-                                      label: Text(
-                                        mode,
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 12,
-                                          fontWeight: isSelected
-                                              ? FontWeight.bold
-                                              : FontWeight.normal,
-                                        ),
-                                      ),
-                                      selected: isSelected,
-                                      selectedColor: _brandGreen,
-                                      backgroundColor: Colors.grey.shade100,
-                                      labelStyle: TextStyle(
-                                        color: isSelected
-                                            ? Colors.white
-                                            : Colors.black87,
-                                      ),
-                                      side: BorderSide.none,
-                                      onSelected: (val) {
-                                        if (val) {
-                                          setState(() {
-                                            _filterMode = mode;
-                                            _calculateChartData();
-                                          });
-                                        }
-                                      },
-                                    ),
-                                  );
-                                }).toList(),
-                              ),
-                            ),
-                            const SizedBox(height: 24),
-
-                            // 👇 SIDE-BY-SIDE LAYOUT FOR CHART AND RECENT REQUESTS
-                            LayoutBuilder(
-                              builder: (context, constraints) {
-                                // Get all requests from the current filter
-                                List<DocumentRequest> visibleRequests = [];
-                                for (var reqs in _bucketRequests.values) {
-                                  visibleRequests.addAll(reqs);
-                                }
-                                visibleRequests.sort(
-                                  (a, b) => b.createdAt.compareTo(a.createdAt),
-                                );
-
-                                if (constraints.maxWidth > 600) {
-                                  return Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(flex: 3, child: _buildChart()),
-                                      const SizedBox(width: 32),
-                                      Expanded(
-                                        flex: 2,
-                                        child: _buildRecentRequestsList(
-                                          visibleRequests,
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                } else {
-                                  return Column(
-                                    children: [
-                                      _buildChart(),
-                                      const SizedBox(height: 24),
-                                      _buildRecentRequestsList(visibleRequests),
-                                    ],
-                                  );
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    _buildRequestVolumeCard(isDesktop),
                     const SizedBox(height: 24),
 
-                    // MOST REQUESTED CARD
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: isDesktop
-                            ? [
-                                BoxShadow(
-                                  color: _brandGreen.withValues(alpha: 0.05),
-                                  blurRadius: 30,
-                                  spreadRadius: 5,
-                                  offset: const Offset(0, 15),
-                                ),
-                              ]
-                            : [],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(24.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: _brandGreen.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(
-                                    Icons.bar_chart_rounded,
-                                    color: _brandGreen,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Text(
-                                  'Most Requested Documents',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: _brandGreenDark,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 24),
-                            if (_isLoading)
-                              const Center(
-                                child: CircularProgressIndicator(
-                                  color: _brandGreen,
-                                ),
-                              )
-                            else if (_mostRequested.isEmpty)
-                              Center(
-                                child: Text(
-                                  'No requests yet.',
-                                  style: GoogleFonts.poppins(
-                                    color: Colors.grey,
-                                  ),
-                                ),
-                              )
-                            else
-                              ..._mostRequested.map((entry) {
-                                final totalReqs = _allRequests.length;
-                                final percentage =
-                                    (entry.value / totalReqs) * 100;
-
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 16.0),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              entry.key,
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w600,
-                                                color: Colors.black87,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                          Text(
-                                            '${entry.value} reqs',
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 12,
-                                              color: Colors.grey.shade600,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: LinearProgressIndicator(
-                                          value: percentage / 100,
-                                          minHeight: 10,
-                                          backgroundColor: Colors.grey.shade100,
-                                          valueColor:
-                                              const AlwaysStoppedAnimation<
-                                                Color
-                                              >(_brandGreen),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }).toList(),
-                          ],
-                        ),
-                      ),
-                    ),
+                    _buildMostRequestedCard(),
                   ],
                 ),
               ),
@@ -571,7 +301,282 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
     );
   }
 
-  // 👇 The Chart Widget
+  Widget _buildGreeting(String? fullName) {
+    final firstName = fullName == null || fullName.trim().isEmpty
+        ? 'Registrar'
+        : fullName.trim().split(' ').first;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Welcome, $firstName!',
+          style: GoogleFonts.poppins(
+            fontSize: 28,
+            fontWeight: FontWeight.bold,
+            color: _brandGreenDark,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Here is the overview of student requests.',
+          style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuickStats() {
+    return Row(
+      children: [
+        Expanded(
+          child: _buildStatCard(
+            'Pending',
+            _pendingCount.toString(),
+            Icons.pending_actions_rounded,
+            Colors.orange,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildStatCard(
+            'Processing',
+            _processingCount.toString(),
+            Icons.autorenew_rounded,
+            Colors.blue,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildStatCard(
+            'Completed',
+            _completedCount.toString(),
+            Icons.check_circle_rounded,
+            Colors.green,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRequestVolumeCard(bool isDesktop) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: isDesktop
+            ? [
+                BoxShadow(
+                  color: _brandGreen.withValues(alpha: 0.05),
+                  blurRadius: 30,
+                  spreadRadius: 5,
+                  offset: const Offset(0, 15),
+                ),
+              ]
+            : [],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _buildSectionIcon(Icons.show_chart_rounded),
+                const SizedBox(width: 12),
+                Text(
+                  'Request Volume',
+                  style: GoogleFonts.poppins(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: _brandGreenDark,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: ['Daily', 'Weekly', 'Monthly'].map((mode) {
+                  final selected = _filterMode == mode;
+
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(
+                        mode,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: selected
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          color: selected ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                      selected: selected,
+                      selectedColor: _brandGreen,
+                      backgroundColor: Colors.grey.shade100,
+                      side: BorderSide.none,
+                      onSelected: (value) {
+                        if (value) {
+                          setState(() {
+                            _filterMode = mode;
+                            _calculateChartData();
+                          });
+                        }
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final visibleRequests =
+                    _bucketRequests.values
+                        .expand((requests) => requests)
+                        .toList()
+                      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+                if (constraints.maxWidth > 600) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: _buildChart()),
+                      const SizedBox(width: 32),
+                      Expanded(
+                        flex: 2,
+                        child: _buildRecentRequestsList(visibleRequests),
+                      ),
+                    ],
+                  );
+                }
+
+                return Column(
+                  children: [
+                    _buildChart(),
+                    const SizedBox(height: 24),
+                    _buildRecentRequestsList(visibleRequests),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMostRequestedCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _buildSectionIcon(Icons.bar_chart_rounded),
+                const SizedBox(width: 12),
+                Text(
+                  'Most Requested Documents',
+                  style: GoogleFonts.poppins(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: _brandGreenDark,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            if (_isLoading)
+              const Center(child: CircularProgressIndicator(color: _brandGreen))
+            else if (_mostRequested.isEmpty)
+              Center(
+                child: Text(
+                  'No requests yet.',
+                  style: GoogleFonts.poppins(color: Colors.grey),
+                ),
+              )
+            else
+              ..._mostRequested.map((entry) {
+                final total = _allRequests.length;
+                final percentage = total == 0 ? 0.0 : entry.value / total;
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              entry.key,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${entry.value} reqs',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: LinearProgressIndicator(
+                          value: percentage,
+                          minHeight: 10,
+                          backgroundColor: Colors.grey.shade100,
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                            _brandGreen,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionIcon(IconData icon) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: _brandGreen.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Icon(icon, color: _brandGreen, size: 20),
+    );
+  }
+
   Widget _buildChart() {
     return SizedBox(
       height: 250,
@@ -618,7 +623,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                       gradient: LinearGradient(
                         colors: [
                           _brandGreen.withValues(alpha: 0.2),
-                          _brandGreen.withValues(alpha: 0.0),
+                          _brandGreen.withValues(alpha: 0),
                         ],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
@@ -631,7 +636,6 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
     );
   }
 
-  // 👇 The Recent Requests List Widget
   Widget _buildRecentRequestsList(List<DocumentRequest> requests) {
     if (requests.isEmpty) {
       return Container(
@@ -680,6 +684,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
               itemBuilder: (context, index) {
                 final req = requests[index];
                 final name = req.studentName;
+
                 final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
 
                 return ListTile(
@@ -790,12 +795,13 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
         maxContentWidth: 250,
         fitInsideHorizontally: true,
         fitInsideVertically: true,
-        getTooltipItems: (List<LineBarSpot> touchedBarSpots) {
+        getTooltipItems: (touchedBarSpots) {
           return touchedBarSpots.map((barSpot) {
             final index = barSpot.x.toInt();
             final reqs = _bucketRequests[index] ?? [];
 
             String title = '';
+
             if (_filterMode == 'Daily') {
               final date = DateTime.now().subtract(Duration(days: 6 - index));
               title = _formatDate(date);
@@ -820,15 +826,23 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
               tooltipText += 'No requests';
             } else {
               tooltipText += '─────────────\n';
-              final displayLimit = 4;
+
+              const displayLimit = 4;
+
               for (int i = 0; i < reqs.length && i < displayLimit; i++) {
                 final req = reqs[i];
+
                 String docName = req.documentName;
-                if (docName.length > 15)
+
+                if (docName.length > 15) {
                   docName = '${docName.substring(0, 13)}...';
-                tooltipText +=
-                    '• ${req.studentName.split(' ').first} - $docName\n';
+                }
+
+                final firstName = req.studentName.split(' ').first;
+
+                tooltipText += '• $firstName - $docName\n';
               }
+
               if (reqs.length > displayLimit) {
                 tooltipText += '...and ${reqs.length - displayLimit} more';
               }
@@ -862,6 +876,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
           interval: 1,
           getTitlesWidget: (value, meta) {
             final index = value.toInt();
+
             if (index >= 0 && index < _xAxisLabels.length) {
               return SideTitleWidget(
                 axisSide: meta.axisSide,
@@ -875,6 +890,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 ),
               );
             }
+
             return const SizedBox.shrink();
           },
         ),
@@ -894,6 +910,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 ),
               );
             }
+
             return const SizedBox.shrink();
           },
         ),

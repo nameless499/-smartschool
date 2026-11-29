@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+
 import '../providers/auth_provider.dart';
-import '../routes/app_routes.dart'; // 👈 This import fixes the AppRoutes error
+import '../routes/app_routes.dart';
 
 class AppDrawer extends StatelessWidget {
   const AppDrawer({super.key});
@@ -13,21 +14,22 @@ class AppDrawer extends StatelessWidget {
     final profile = authProvider.profile;
     final effectiveRole = authProvider.role ?? '';
 
-    // Get the current path to highlight the active menu item
-    final currentPath = GoRouterState.of(context).uri.path;
+    // Get current route without using GoRouterState.of(context).
+    final currentPath = GoRouter.of(
+      context,
+    ).routeInformationProvider.value.uri.path;
 
     return Drawer(
-      backgroundColor: const Color(0xFFF8F9FA), // Very light grey background
+      backgroundColor: const Color(0xFFF8F9FA),
       child: Column(
         children: [
           // ==========================================
-          // 1. AESTHETIC HEADER (Curved Bottom)
+          // 1. HEADER
           // ==========================================
-          // Header is clickable to go to Profile
           GestureDetector(
             onTap: () {
-              Navigator.pop(context); // Close drawer
-              context.push(AppRoutes.profile); // Go to profile
+              Navigator.pop(context);
+              context.push(AppRoutes.profile);
             },
             child: Container(
               width: double.infinity,
@@ -50,7 +52,6 @@ class AppDrawer extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Avatar with white border
                   Container(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
@@ -84,7 +85,6 @@ class AppDrawer extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  // Name
                   Text(
                     profile?.fullName ?? 'Loading...',
                     style: const TextStyle(
@@ -97,7 +97,6 @@ class AppDrawer extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 4),
-                  // Email
                   Text(
                     profile?.email ?? '',
                     style: TextStyle(
@@ -121,7 +120,7 @@ class AppDrawer extends StatelessWidget {
               children: [
                 _buildSectionHeader('MAIN MENU'),
 
-                // Dashboard
+                // DASHBOARD
                 _buildDrawerItem(
                   context,
                   icon: Icons.grid_view_rounded,
@@ -132,6 +131,7 @@ class AppDrawer extends StatelessWidget {
                       currentPath == AppRoutes.adminDashboard,
                   onTap: () {
                     Navigator.pop(context);
+
                     if (effectiveRole == 'student') {
                       context.go(AppRoutes.studentDashboard);
                     } else if (effectiveRole == 'registrar') {
@@ -142,7 +142,9 @@ class AppDrawer extends StatelessWidget {
                   },
                 ),
 
-                // STUDENT SPECIFIC
+                // ==========================================
+                // STUDENT NAVIGATION
+                // ==========================================
                 if (effectiveRole == 'student') ...[
                   _buildDrawerItem(
                     context,
@@ -186,9 +188,12 @@ class AppDrawer extends StatelessWidget {
                   ),
                 ],
 
-                // REGISTRAR SPECIFIC
+                // ==========================================
+                // REGISTRAR NAVIGATION
+                // ==========================================
                 if (effectiveRole == 'registrar') ...[
                   _buildSectionHeader('ACADEMIC TOOLS'),
+
                   _buildDrawerItem(
                     context,
                     icon: Icons.manage_search_rounded,
@@ -203,7 +208,10 @@ class AppDrawer extends StatelessWidget {
                     context,
                     icon: Icons.document_scanner_rounded,
                     label: 'Scanner',
-                    isActive: currentPath == AppRoutes.scanner,
+                    isActive:
+                        currentPath == AppRoutes.scanner ||
+                        currentPath == AppRoutes.scannerPreview ||
+                        currentPath == AppRoutes.scannerExtract,
                     onTap: () {
                       Navigator.pop(context);
                       context.go(AppRoutes.scanner);
@@ -221,9 +229,12 @@ class AppDrawer extends StatelessWidget {
                   ),
                 ],
 
-                // ADMIN SPECIFIC
+                // ==========================================
+                // ADMIN NAVIGATION
+                // ==========================================
                 if (effectiveRole == 'admin') ...[
                   _buildSectionHeader('ADMIN TOOLS'),
+
                   _buildDrawerItem(
                     context,
                     icon: Icons.group_rounded,
@@ -256,10 +267,13 @@ class AppDrawer extends StatelessWidget {
                   ),
                 ],
 
-                // HIDE "MY PROFILE" FOR STUDENTS
+                // ==========================================
+                // ACCOUNT
+                // ==========================================
                 if (effectiveRole == 'registrar' ||
                     effectiveRole == 'admin') ...[
                   _buildSectionHeader('ACCOUNT'),
+
                   _buildDrawerItem(
                     context,
                     icon: Icons.person_outline_rounded,
@@ -276,17 +290,21 @@ class AppDrawer extends StatelessWidget {
           ),
 
           // ==========================================
-          // 3. BOTTOM SIGN OUT
+          // 3. SIGN OUT
           // ==========================================
           const Divider(height: 1, thickness: 1, color: Colors.black12),
           Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.all(16),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () async {
                 Navigator.pop(context);
+
                 await authProvider.signOut();
-                if (context.mounted) context.go(AppRoutes.login);
+
+                if (context.mounted) {
+                  context.go(AppRoutes.login);
+                }
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -329,7 +347,9 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
-  // Helper widget to draw section headers (e.g., MAIN MENU)
+  // ==========================================
+  // SECTION HEADER
+  // ==========================================
   Widget _buildSectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.only(left: 16, bottom: 8, top: 16),
@@ -345,7 +365,9 @@ class AppDrawer extends StatelessWidget {
     );
   }
 
-  // Helper widget for the navigation items
+  // ==========================================
+  // DRAWER ITEM
+  // ==========================================
   Widget _buildDrawerItem(
     BuildContext context, {
     required IconData icon,
@@ -361,13 +383,11 @@ class AppDrawer extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
           decoration: BoxDecoration(
-            // Highlight active tab with a soft green background
             color: isActive ? const Color(0xFFE8F5E9) : Colors.transparent,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
             children: [
-              // Icon Pill
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
@@ -389,7 +409,6 @@ class AppDrawer extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 16),
-              // Label
               Text(
                 label,
                 style: TextStyle(
