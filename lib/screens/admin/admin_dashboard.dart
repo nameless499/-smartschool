@@ -6,6 +6,7 @@ import 'package:fl_chart/fl_chart.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
+import '../../widgets/app_drawer.dart';
 import '../../widgets/app_drawer_menu_button.dart';
 
 class AdminDashboard extends StatefulWidget {
@@ -25,13 +26,18 @@ class _AdminDashboardState extends State<AdminDashboard> {
   static const Color background = Color(0xFFF5F8F6);
   static const Color textDark = Color(0xFF1D3025);
 
+  // Desktop sidebar area stays fixed.
+  static const double _sidebarAreaWidth = 258;
+
   bool _isLoading = true;
+
   List<DocumentRequest> _allRequests = [];
 
   String _filterMode = 'Daily';
 
   List<FlSpot> _chartSpots = [];
   List<String> _xAxisLabels = [];
+
   double _maxY = 5;
 
   final Map<int, List<DocumentRequest>> _bucketRequests = {};
@@ -73,6 +79,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
   void _calculateChartData() {
     final now = DateTime.now();
+
     final spots = <FlSpot>[];
     final labels = <String>[];
 
@@ -496,6 +503,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
               itemBuilder: (context, index) {
                 final request = requests[index];
                 final name = request.studentName;
+
                 final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
 
                 return ListTile(
@@ -561,12 +569,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
         getTooltipItems: (touchedBarSpots) {
           return touchedBarSpots.map((barSpot) {
             final index = barSpot.x.toInt();
+
             final requests = _bucketRequests[index] ?? [];
 
             String title = '';
 
             if (_filterMode == 'Daily') {
               final date = DateTime.now().subtract(Duration(days: 6 - index));
+
               title = _formatDate(date);
             } else if (_filterMode == 'Weekly') {
               final endDate = DateTime.now().subtract(
@@ -776,21 +786,31 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
+  // ============================================================
+  // DASHBOARD BUILD
+  // ============================================================
+
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth > 800;
 
     return Scaffold(
       backgroundColor: background,
 
-      // The old drawer has been removed.
+      // Mobile keeps the normal drawer.
+      drawer: isDesktop ? null : const AppDrawer(),
+
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: const AppDrawerMenuButton(),
+
+        leading: isDesktop ? null : const AppDrawerMenuButton(),
+
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         elevation: 0,
         iconTheme: const IconThemeData(color: textDark),
+
         title: Text(
           'Admin Dashboard',
           style: GoogleFonts.poppins(
@@ -799,6 +819,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             fontWeight: FontWeight.w700,
           ),
         ),
+
         actions: [
           IconButton(
             onPressed: _loadData,
@@ -807,188 +828,235 @@ class _AdminDashboardState extends State<AdminDashboard> {
           ),
           const SizedBox(width: 8),
         ],
+
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(color: const Color(0xFFE8EFEA), height: 1),
         ),
       ),
 
-      body: RefreshIndicator(
-        onRefresh: _loadData,
-        color: primary,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.symmetric(
-            horizontal: screenWidth > 600 ? 28 : 18,
-            vertical: 22,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1050),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Welcome back, $_firstName!',
-                    style: GoogleFonts.poppins(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: textDark,
-                    ),
+      // ========================================================
+      // DESKTOP: FIXED CONTENT + SIDEBAR
+      // ========================================================
+      body: isDesktop
+          ? Stack(
+              children: [
+                // Dashboard content always starts at 258px.
+                // It does not depend on sidebar hover width.
+                Positioned(
+                  left: _sidebarAreaWidth,
+                  top: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _buildDashboardContent(
+                    screenWidth - _sidebarAreaWidth,
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    'Here is an overview of your registrar activity.',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
-                    ),
+                ),
+
+                // The sidebar has a fixed 258px area.
+                // Its internal width animates between 76px and
+                // 250px without changing dashboard position.
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: _sidebarAreaWidth,
+                  child: const Align(
+                    alignment: Alignment.centerLeft,
+                    child: AppDrawer(sidebarMode: true),
                   ),
+                ),
+              ],
+            )
+          // Mobile: normal dashboard layout.
+          : _buildDashboardContent(screenWidth),
+    );
+  }
 
-                  const SizedBox(height: 22),
+  // ============================================================
+  // DASHBOARD CONTENT
+  // ============================================================
 
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
+  Widget _buildDashboardContent(double contentWidth) {
+    return RefreshIndicator(
+      onRefresh: _loadData,
+      color: primary,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.symmetric(
+          horizontal: contentWidth > 600 ? 28 : 18,
+          vertical: 22,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1050),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Welcome back, $_firstName!',
+                  style: GoogleFonts.poppins(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: textDark,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'Here is an overview of your registrar activity.',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+
+                const SizedBox(height: 22),
+
+                // STATISTICS CARDS
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _statCard(
+                      title: 'Total Requests',
+                      value: _isLoading ? '...' : '${_allRequests.length}',
+                      icon: Icons.description_outlined,
+                      iconColor: primary,
+                      iconBackground: const Color(0xFFE4F2E9),
+                    ),
+                    _statCard(
+                      title: "Today's Requests",
+                      value: _isLoading ? '...' : '$_todayRequests',
+                      icon: Icons.today_outlined,
+                      iconColor: const Color(0xFF2877B8),
+                      iconBackground: const Color(0xFFE7F1FA),
+                    ),
+                    _statCard(
+                      title: 'Document Types',
+                      value: _isLoading ? '...' : '$_documentTypes',
+                      icon: Icons.folder_open_outlined,
+                      iconColor: const Color(0xFFB17A24),
+                      iconBackground: const Color(0xFFFFF3DD),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 26),
+
+                // REQUEST VOLUME
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: contentWidth > 800
+                        ? [
+                            BoxShadow(
+                              color: chartGreen.withValues(alpha: 0.05),
+                              blurRadius: 30,
+                              spreadRadius: 5,
+                              offset: const Offset(0, 15),
+                            ),
+                          ]
+                        : [],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _statCard(
-                        title: 'Total Requests',
-                        value: _isLoading ? '...' : '${_allRequests.length}',
-                        icon: Icons.description_outlined,
-                        iconColor: primary,
-                        iconBackground: const Color(0xFFE4F2E9),
+                      _sectionTitle(
+                        'Request Volume',
+                        'Track incoming document requests',
+                        Icons.show_chart_rounded,
                       ),
-                      _statCard(
-                        title: "Today's Requests",
-                        value: _isLoading ? '...' : '$_todayRequests',
-                        icon: Icons.today_outlined,
-                        iconColor: const Color(0xFF2877B8),
-                        iconBackground: const Color(0xFFE7F1FA),
-                      ),
-                      _statCard(
-                        title: 'Document Types',
-                        value: _isLoading ? '...' : '$_documentTypes',
-                        icon: Icons.folder_open_outlined,
-                        iconColor: const Color(0xFFB17A24),
-                        iconBackground: const Color(0xFFFFF3DD),
+                      const SizedBox(height: 20),
+
+                      _buildFilter(),
+
+                      const SizedBox(height: 24),
+
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final visibleRequests =
+                              _bucketRequests.values
+                                  .expand((requests) => requests)
+                                  .toList()
+                                ..sort(
+                                  (a, b) => b.createdAt.compareTo(a.createdAt),
+                                );
+
+                          if (constraints.maxWidth > 600) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 3, child: _buildChart()),
+                                const SizedBox(width: 32),
+                                Expanded(
+                                  flex: 2,
+                                  child: _buildRecentRequestsList(
+                                    visibleRequests,
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+
+                          return Column(
+                            children: [
+                              _buildChart(),
+                              const SizedBox(height: 24),
+                              _buildRecentRequestsList(visibleRequests),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),
+                ),
 
-                  const SizedBox(height: 26),
+                const SizedBox(height: 20),
 
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: screenWidth > 800
-                          ? [
-                              BoxShadow(
-                                color: chartGreen.withValues(alpha: 0.05),
-                                blurRadius: 30,
-                                spreadRadius: 5,
-                                offset: const Offset(0, 15),
-                              ),
-                            ]
-                          : [],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _sectionTitle(
-                          'Request Volume',
-                          'Track incoming document requests',
-                          Icons.show_chart_rounded,
-                        ),
-                        const SizedBox(height: 20),
-                        _buildFilter(),
-                        const SizedBox(height: 24),
-
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final visibleRequests =
-                                _bucketRequests.values
-                                    .expand((requests) => requests)
-                                    .toList()
-                                  ..sort(
-                                    (a, b) =>
-                                        b.createdAt.compareTo(a.createdAt),
-                                  );
-
-                            if (constraints.maxWidth > 600) {
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(flex: 3, child: _buildChart()),
-                                  const SizedBox(width: 32),
-                                  Expanded(
-                                    flex: 2,
-                                    child: _buildRecentRequestsList(
-                                      visibleRequests,
-                                    ),
-                                  ),
-                                ],
-                              );
-                            }
-
-                            return Column(
-                              children: [
-                                _buildChart(),
-                                const SizedBox(height: 24),
-                                _buildRecentRequestsList(visibleRequests),
-                              ],
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFE8EFEA)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.025),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _sectionTitle(
-                          'Most Requested Documents',
-                          'Top five requested document types',
-                          Icons.bar_chart_rounded,
-                        ),
-                        _buildMostRequested(),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 30),
-
-                  Center(
-                    child: Text(
-                      'SmartSchool • Medina Ipil College',
-                      style: GoogleFonts.poppins(
-                        fontSize: 10,
-                        color: Colors.grey.shade500,
+                // MOST REQUESTED DOCUMENTS
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFFE8EFEA)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.025),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
                       ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle(
+                        'Most Requested Documents',
+                        'Top five requested document types',
+                        Icons.bar_chart_rounded,
+                      ),
+                      _buildMostRequested(),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 30),
+
+                Center(
+                  child: Text(
+                    'SmartSchool • Medina Ipil College',
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      color: Colors.grey.shade500,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

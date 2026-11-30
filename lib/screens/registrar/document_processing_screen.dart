@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+
 import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
 import '../../widgets/app_drawer.dart';
+import '../../widgets/app_drawer_menu_button.dart';
 import '../../widgets/notification_bell.dart';
 import '../../routes/app_routes.dart';
 
@@ -24,7 +26,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
   List<DocumentRequest> _filteredRequests = [];
   bool _isLoading = true;
 
-  // Filters & Sorting
+  // Filters and sorting.
   String _selectedFilter = 'Pending';
   String _sortOption = 'Date (Newest)';
 
@@ -41,37 +43,47 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
 
   @override
   void dispose() {
+    _searchController.removeListener(_filterAndSort);
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
+    if (mounted) {
+      setState(() => _isLoading = true);
+    }
+
     try {
-      final reqs = await _repo.getAllRequests();
-      if (mounted) {
-        _allRequests = reqs;
-        _filterAndSort();
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
+      final requests = await _repo.getAllRequests();
+
+      if (!mounted) return;
+
+      _allRequests = requests;
+      _filterAndSort();
+
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error loading requests: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
       }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _isLoading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error loading requests: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
   void _filterAndSort() {
+    if (!mounted) return;
+
     final query = _searchController.text.toLowerCase().trim();
 
-    // 1. Filter
+    // 1. Filter.
     List<DocumentRequest> result = _allRequests.where((req) {
       final matchesStatus =
           _selectedFilter == 'All' ||
@@ -85,7 +97,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
       return matchesStatus && matchesSearch;
     }).toList();
 
-    // 2. Sort
+    // 2. Sort.
     switch (_sortOption) {
       case 'Date (Newest)':
         result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -112,11 +124,9 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
         break;
     }
 
-    if (mounted) {
-      setState(() {
-        _filteredRequests = result;
-      });
-    }
+    setState(() {
+      _filteredRequests = result;
+    });
   }
 
   Color _statusColor(String status) {
@@ -160,6 +170,8 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
     return Scaffold(
       backgroundColor: _bgColor,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: isDesktop ? null : const AppDrawerMenuButton(),
         title: Text(
           'Process Requests',
           style: GoogleFonts.poppins(
@@ -169,12 +181,8 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
         ),
         backgroundColor: _bgColor,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
         iconTheme: const IconThemeData(color: _brandGreenDark),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go(AppRoutes.registrarDashboard),
-        ),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Sort',
@@ -198,188 +206,211 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      drawer: const AppDrawer(),
+
+      // Mobile uses the standard drawer. Desktop uses the persistent overlay.
+      drawer: isDesktop ? null : const AppDrawer(),
+
       body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator(color: _brandGreen))
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: Column(
-                    children: [
-                      // ==========================================
-                      // 1. SEARCH BAR & FILTER CHIPS
-                      // ==========================================
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-                        child: Column(
-                          // 👇 THE CRITICAL FIX: Prevent this column from taking all height
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            TextField(
-                              controller: _searchController,
-                              style: GoogleFonts.poppins(fontSize: 14),
-                              decoration: InputDecoration(
-                                hintText: 'Search by name, document, or ref...',
-                                hintStyle: GoogleFonts.poppins(
-                                  color: Colors.grey.shade400,
-                                  fontSize: 13,
-                                ),
-                                prefixIcon: const Icon(
-                                  Icons.search,
-                                  color: _brandGreen,
-                                  size: 22,
-                                ),
-                                suffixIcon: _searchController.text.isNotEmpty
-                                    ? IconButton(
-                                        icon: const Icon(
-                                          Icons.clear,
-                                          color: Colors.grey,
-                                        ),
-                                        onPressed: () =>
-                                            _searchController.clear(),
-                                      )
-                                    : null,
-                                filled: true,
-                                fillColor: Colors.white,
-                                contentPadding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                  borderSide: BorderSide.none,
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                  borderSide: BorderSide(
-                                    color: Colors.grey.shade200,
-                                  ),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                  borderSide: const BorderSide(
-                                    color: _brandGreen,
-                                    width: 1.5,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children:
-                                    [
-                                      'Pending',
-                                      'Processing',
-                                      'Completed',
-                                      'All',
-                                    ].map((filter) {
-                                      final isSelected =
-                                          _selectedFilter == filter;
-                                      return Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 8.0,
-                                        ),
-                                        child: ChoiceChip(
-                                          label: Text(
-                                            filter,
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 12,
-                                              fontWeight: isSelected
-                                                  ? FontWeight.bold
-                                                  : FontWeight.normal,
-                                            ),
-                                          ),
-                                          selected: isSelected,
-                                          selectedColor: _brandGreen,
-                                          backgroundColor: Colors.white,
-                                          labelStyle: TextStyle(
-                                            color: isSelected
-                                                ? Colors.white
-                                                : Colors.black87,
-                                          ),
-                                          side: BorderSide(
-                                            color: isSelected
-                                                ? _brandGreen
-                                                : Colors.grey.shade300,
-                                          ),
-                                          onSelected: (val) {
-                                            if (val) {
-                                              setState(
-                                                () => _selectedFilter = filter,
-                                              );
-                                              _filterAndSort();
-                                            }
-                                          },
-                                        ),
-                                      );
-                                    }).toList(),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // ==========================================
-                      // 2. REQUESTS TABLE
-                      // ==========================================
-                      Expanded(
-                        child: _filteredRequests.isEmpty
-                            ? Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.search_off_rounded,
-                                      size: 64,
-                                      color: Colors.grey.shade300,
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      'No requests found.',
-                                      style: GoogleFonts.poppins(
-                                        color: Colors.grey.shade500,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : RefreshIndicator(
-                                onRefresh: _loadData,
-                                color: _brandGreen,
-                                child: ListView.builder(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    24,
-                                    8,
-                                    24,
-                                    32,
-                                  ),
-                                  itemCount: _filteredRequests.length + 1,
-                                  itemBuilder: (context, index) {
-                                    if (index == 0) return _buildTableHeader();
-                                    return _buildRequestRow(
-                                      _filteredRequests[index - 1],
-                                      isDesktop,
-                                    );
-                                  },
-                                ),
-                              ),
-                      ),
-                    ],
+        child: isDesktop
+            ? Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  // Main content keeps its position and width during hover.
+                  Positioned.fill(
+                    child: _buildRequestsContent(isDesktop: true),
                   ),
-                ),
-              ),
+
+                  // Persistent desktop sidebar, layered above the content.
+                  const Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: AppDrawer(sidebarMode: true),
+                  ),
+                ],
+              )
+            : _buildRequestsContent(isDesktop: false),
       ),
     );
   }
 
+  Widget _buildRequestsContent({required bool isDesktop}) {
+    return _isLoading
+        ? const Center(child: CircularProgressIndicator(color: _brandGreen))
+        : Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1100),
+              child: Column(
+                children: [
+                  // Search bar and filter chips.
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      isDesktop ? 100 : 24,
+                      16,
+                      24,
+                      8,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          controller: _searchController,
+                          style: GoogleFonts.poppins(fontSize: 14),
+                          decoration: InputDecoration(
+                            hintText: 'Search by name, document, or ref...',
+                            hintStyle: GoogleFonts.poppins(
+                              color: Colors.grey.shade400,
+                              fontSize: 13,
+                            ),
+                            prefixIcon: const Icon(
+                              Icons.search,
+                              color: _brandGreen,
+                              size: 22,
+                            ),
+                            suffixIcon: _searchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(
+                                      Icons.clear,
+                                      color: Colors.grey,
+                                    ),
+                                    onPressed: () => _searchController.clear(),
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: Colors.white,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide(
+                                color: Colors.grey.shade200,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(
+                                color: _brandGreen,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children:
+                                [
+                                  'Pending',
+                                  'Processing',
+                                  'Completed',
+                                  'All',
+                                ].map((filter) {
+                                  final isSelected = _selectedFilter == filter;
+
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      label: Text(
+                                        filter,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 12,
+                                          fontWeight: isSelected
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                          color: isSelected
+                                              ? Colors.white
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                      selected: isSelected,
+                                      selectedColor: _brandGreen,
+                                      backgroundColor: Colors.white,
+                                      side: BorderSide(
+                                        color: isSelected
+                                            ? _brandGreen
+                                            : Colors.grey.shade300,
+                                      ),
+                                      onSelected: (value) {
+                                        if (value) {
+                                          setState(() {
+                                            _selectedFilter = filter;
+                                          });
+                                          _filterAndSort();
+                                        }
+                                      },
+                                    ),
+                                  );
+                                }).toList(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Requests table.
+                  Expanded(
+                    child: _filteredRequests.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.search_off_rounded,
+                                  size: 64,
+                                  color: Colors.grey.shade300,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'No requests found.',
+                                  style: GoogleFonts.poppins(
+                                    color: Colors.grey.shade500,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _loadData,
+                            color: _brandGreen,
+                            child: ListView.builder(
+                              padding: EdgeInsets.fromLTRB(
+                                isDesktop ? 100 : 24,
+                                8,
+                                24,
+                                32,
+                              ),
+                              itemCount: _filteredRequests.length + 1,
+                              itemBuilder: (context, index) {
+                                if (index == 0) {
+                                  return _buildTableHeader();
+                                }
+
+                                return _buildRequestRow(
+                                  _filteredRequests[index - 1],
+                                  isDesktop,
+                                );
+                              },
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+  }
+
   PopupMenuEntry<String> _buildSortItem(String option) {
     final isSelected = _sortOption == option;
+
     return PopupMenuItem<String>(
       value: option,
       child: Row(
@@ -401,9 +432,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
     );
   }
 
-  // ==========================================
-  // TABLE HEADER (Aligned with Data)
-  // ==========================================
+  // TABLE HEADER.
   Widget _buildTableHeader() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -421,13 +450,13 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
       ),
       child: Row(
         children: [
-          const SizedBox(width: 40), // Space for the 40x40 icon
-          const SizedBox(width: 12), // Gap after icon
+          const SizedBox(width: 40),
+          const SizedBox(width: 12),
           _buildHeaderText('Student / Document', flex: 3),
           _buildHeaderText('Amount', flex: 2),
           _buildHeaderText('Date', flex: 2),
           _buildHeaderText('Status', flex: 2),
-          const SizedBox(width: 24), // Space for arrow
+          const SizedBox(width: 24),
         ],
       ),
     );
@@ -449,13 +478,12 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
     );
   }
 
-  // ==========================================
-  // TABLE ROW
-  // ==========================================
+  // REQUEST TABLE ROW.
   Widget _buildRequestRow(DocumentRequest req, bool isDesktop) {
     final color = _statusColor(req.status);
 
     return InkWell(
+      borderRadius: BorderRadius.circular(16),
       onTap: () => context.push(AppRoutes.requestDetail, extra: req),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -467,7 +495,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
         ),
         child: Row(
           children: [
-            // 1. Status Icon (Fixed width of 40 to match header)
+            // Status icon.
             Container(
               width: 40,
               height: 40,
@@ -480,11 +508,11 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
             ),
             const SizedBox(width: 12),
 
-            // 2. Student Name & Document
+            // Student name and document.
             Expanded(
               flex: 3,
               child: Column(
-                mainAxisSize: MainAxisSize.min, // 👈 Added safety
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -510,7 +538,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
               ),
             ),
 
-            // 3. Amount
+            // Amount.
             if (isDesktop || MediaQuery.of(context).size.width > 500)
               Expanded(
                 flex: 2,
@@ -526,7 +554,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
                 ),
               ),
 
-            // 4. Date
+            // Date.
             Expanded(
               flex: 2,
               child: Text(
@@ -540,7 +568,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
               ),
             ),
 
-            // 5. Status Badge
+            // Status badge.
             Expanded(
               flex: 2,
               child: Align(
@@ -569,7 +597,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
               ),
             ),
 
-            // 6. Arrow
+            // Details arrow.
             const SizedBox(
               width: 24,
               child: Icon(
