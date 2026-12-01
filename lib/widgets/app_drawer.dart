@@ -210,7 +210,6 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
 
-                // ADMIN-ONLY STUDENT REQUESTS
                 _item(
                   icon: Icons.assignment_outlined,
                   label: 'Student Requests',
@@ -218,6 +217,17 @@ class _AppDrawerState extends State<AppDrawer> {
                   onTap: () {
                     _closeDrawerIfNeeded(context);
                     context.go(AppRoutes.adminStudentRequests);
+                  },
+                ),
+
+                // NEW: DOCUMENT MANAGEMENT
+                _item(
+                  icon: Icons.library_books_outlined,
+                  label: 'Document Management',
+                  active: currentPath == AppRoutes.adminDocumentManagement,
+                  onTap: () {
+                    _closeDrawerIfNeeded(context);
+                    context.go(AppRoutes.adminDocumentManagement);
                   },
                 ),
 

@@ -27,6 +27,7 @@ import '../screens/admin/admin_dashboard.dart';
 import '../screens/admin/user_management_screen.dart';
 import '../screens/admin/chatbot_knowledge_screen.dart';
 import '../screens/admin/admin_student_requests_screen.dart';
+import '../screens/admin/document_management_screen.dart';
 
 import '../screens/chatbot/chatbot_screen.dart';
 import '../screens/scanner/scanner_screen.dart';
@@ -75,6 +76,7 @@ class AppRoutes {
   static const String userManagement = '/admin/users';
   static const String chatbotKnowledge = '/admin/knowledge';
   static const String adminStudentRequests = '/admin/student-requests';
+  static const String adminDocumentManagement = '/admin/documents';
 
   static GoRouter router = GoRouter(
     initialLocation: landing,
@@ -335,6 +337,11 @@ class AppRoutes {
         path: adminStudentRequests,
         name: 'adminStudentRequests',
         builder: (context, state) => const AdminStudentRequestsScreen(),
+      ),
+      GoRoute(
+        path: adminDocumentManagement,
+        name: 'adminDocumentManagement',
+        builder: (context, state) => const DocumentManagementScreen(),
       ),
     ],
   );
