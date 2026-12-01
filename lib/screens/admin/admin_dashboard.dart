@@ -26,22 +26,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
   static const Color background = Color(0xFFF5F8F6);
   static const Color textDark = Color(0xFF1D3025);
 
-  // Desktop sidebar area stays fixed.
-  static const double _sidebarAreaWidth = 258;
-
   bool _isLoading = true;
-
   List<DocumentRequest> _allRequests = [];
 
   String _filterMode = 'Daily';
-
   List<FlSpot> _chartSpots = [];
   List<String> _xAxisLabels = [];
-
   double _maxY = 5;
 
   final Map<int, List<DocumentRequest>> _bucketRequests = {};
-
   List<MapEntry<String, int>> _mostRequested = [];
 
   @override
@@ -51,9 +44,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   Future<void> _loadData() async {
-    if (mounted) {
-      setState(() => _isLoading = true);
-    }
+    if (mounted) setState(() => _isLoading = true);
 
     try {
       final requests = await _repository.getAllRequests();
@@ -79,10 +70,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
   void _calculateChartData() {
     final now = DateTime.now();
-
     final spots = <FlSpot>[];
     final labels = <String>[];
-
     double maxVal = 5;
 
     _bucketRequests.clear();
@@ -99,18 +88,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
         final requests = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-
           return !local.isBefore(date) && local.isBefore(nextDate);
         }).toList();
 
         final index = 6 - i;
-
         _bucketRequests[index] = requests;
-
         spots.add(FlSpot(index.toDouble(), requests.length.toDouble()));
 
         const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
         labels.add(days[date.weekday - 1]);
 
         if (requests.length > maxVal) {
@@ -120,21 +105,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
     } else if (_filterMode == 'Weekly') {
       for (int i = 3; i >= 0; i--) {
         final endDate = now.subtract(Duration(days: i * 7));
-
         final startDate = endDate.subtract(const Duration(days: 7));
 
         final requests = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-
           return local.isAfter(startDate) && !local.isAfter(endDate);
         }).toList();
 
         final index = 3 - i;
-
         _bucketRequests[index] = requests;
-
         spots.add(FlSpot(index.toDouble(), requests.length.toDouble()));
-
         labels.add('Wk ${4 - i}');
 
         if (requests.length > maxVal) {
@@ -144,19 +124,15 @@ class _AdminDashboardState extends State<AdminDashboard> {
     } else {
       for (int i = 5; i >= 0; i--) {
         final date = DateTime(now.year, now.month - i, 1);
-
         final nextDate = DateTime(now.year, now.month - i + 1, 1);
 
         final requests = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
-
           return !local.isBefore(date) && local.isBefore(nextDate);
         }).toList();
 
         final index = 5 - i;
-
         _bucketRequests[index] = requests;
-
         spots.add(FlSpot(index.toDouble(), requests.length.toDouble()));
 
         const months = [
@@ -173,7 +149,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
           'Nov',
           'Dec',
         ];
-
         labels.add(months[date.month - 1]);
 
         if (requests.length > maxVal) {
@@ -218,9 +193,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   String get _firstName {
     final name = context.watch<AuthProvider>().profile?.fullName;
 
-    if (name == null || name.trim().isEmpty) {
-      return 'Admin';
-    }
+    if (name == null || name.trim().isEmpty) return 'Admin';
 
     return name.trim().split(' ').first;
   }
@@ -503,7 +476,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
               itemBuilder: (context, index) {
                 final request = requests[index];
                 final name = request.studentName;
-
                 final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
 
                 return ListTile(
@@ -569,22 +541,17 @@ class _AdminDashboardState extends State<AdminDashboard> {
         getTooltipItems: (touchedBarSpots) {
           return touchedBarSpots.map((barSpot) {
             final index = barSpot.x.toInt();
-
             final requests = _bucketRequests[index] ?? [];
-
             String title = '';
 
             if (_filterMode == 'Daily') {
               final date = DateTime.now().subtract(Duration(days: 6 - index));
-
               title = _formatDate(date);
             } else if (_filterMode == 'Weekly') {
               final endDate = DateTime.now().subtract(
                 Duration(days: (3 - index) * 7),
               );
-
               final startDate = endDate.subtract(const Duration(days: 7));
-
               title = '${_formatDate(startDate)} - ${_formatDate(endDate)}';
             } else {
               final date = DateTime(
@@ -592,7 +559,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 DateTime.now().month - (5 - index),
                 1,
               );
-
               title = '${_formatMonth(date.month)} ${date.year}';
             }
 
@@ -602,12 +568,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
               tooltipText += 'No requests';
             } else {
               tooltipText += '─────────────\n';
-
               const displayLimit = 4;
 
               for (int i = 0; i < requests.length && i < displayLimit; i++) {
                 final request = requests[i];
-
                 String documentName = request.documentName;
 
                 if (documentName.length > 15) {
@@ -615,7 +579,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 }
 
                 final firstName = request.studentName.split(' ').first;
-
                 tooltipText += '• $firstName - $documentName\n';
               }
 
@@ -720,7 +683,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
       children: _mostRequested.asMap().entries.map((item) {
         final index = item.key;
         final entry = item.value;
-
         final percentage = total == 0 ? 0.0 : entry.value / total;
 
         return Padding(
@@ -797,78 +759,109 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
     return Scaffold(
       backgroundColor: background,
-
-      // Mobile keeps the normal drawer.
       drawer: isDesktop ? null : const AppDrawer(),
 
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-
-        leading: isDesktop ? null : const AppDrawerMenuButton(),
-
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: textDark),
-
-        title: Text(
-          'Admin Dashboard',
-          style: GoogleFonts.poppins(
-            color: textDark,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-
-        actions: [
-          IconButton(
-            onPressed: _loadData,
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh dashboard',
-          ),
-          const SizedBox(width: 8),
-        ],
-
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFE8EFEA), height: 1),
-        ),
-      ),
-
-      // ========================================================
-      // DESKTOP: FIXED CONTENT + SIDEBAR
-      // ========================================================
-      body: isDesktop
-          ? Stack(
-              children: [
-                // Dashboard content always starts at 258px.
-                // It does not depend on sidebar hover width.
-                Positioned(
-                  left: _sidebarAreaWidth,
-                  top: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: _buildDashboardContent(
-                    screenWidth - _sidebarAreaWidth,
-                  ),
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              automaticallyImplyLeading: false,
+              leading: const AppDrawerMenuButton(),
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
+              elevation: 0,
+              iconTheme: const IconThemeData(color: textDark),
+              title: Text(
+                'Admin Dashboard',
+                style: GoogleFonts.poppins(
+                  color: textDark,
+                  fontSize: 27,
+                  fontWeight: FontWeight.w900,
                 ),
+              ),
+              actions: [
+                IconButton(
+                  onPressed: _loadData,
+                  icon: const Icon(Icons.refresh_rounded),
+                  tooltip: 'Refresh dashboard',
+                ),
+                const SizedBox(width: 8),
+              ],
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Container(color: const Color(0xFFE8EFEA), height: 1),
+              ),
+            ),
 
-                // The sidebar has a fixed 258px area.
-                // Its internal width animates between 76px and
-                // 250px without changing dashboard position.
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: _sidebarAreaWidth,
-                  child: const Align(
-                    alignment: Alignment.centerLeft,
+      body: isDesktop
+          ? SafeArea(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: Column(
+                      children: [
+                        // DESKTOP APP BAR
+                        Container(
+                          height: kToolbarHeight,
+                          width: double.infinity,
+
+                          // FIX: Keep toolbar content outside the expanded
+                          // sidebar (258px) with additional spacing.
+                          padding: const EdgeInsets.fromLTRB(280, 0, 24, 0),
+
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            border: Border(
+                              bottom: BorderSide(
+                                color: Color(0xFFE8EFEA),
+                                width: 1,
+                              ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Text(
+                                'Admin Dashboard',
+                                style: GoogleFonts.poppins(
+                                  color: textDark,
+                                  fontSize: 27,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const Spacer(),
+                              IconButton(
+                                onPressed: _loadData,
+                                icon: const Icon(Icons.refresh_rounded),
+                                tooltip: 'Refresh dashboard',
+                                color: textDark,
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                          ),
+                        ),
+
+                        Expanded(
+                          child: Padding(
+                            // Keep dashboard content in the same position.
+                            // The expanded sidebar overlays this content.
+                            padding: const EdgeInsets.only(left: 76),
+                            child: _buildDashboardContent(screenWidth - 76),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // DESKTOP SIDEBAR
+                  const Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
                     child: AppDrawer(sidebarMode: true),
                   ),
-                ),
-              ],
+                ],
+              ),
             )
-          // Mobile: normal dashboard layout.
           : _buildDashboardContent(screenWidth),
     );
   }
@@ -896,7 +889,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 Text(
                   'Welcome back, $_firstName!',
                   style: GoogleFonts.poppins(
-                    fontSize: 22,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
                     color: textDark,
                   ),
@@ -909,7 +902,6 @@ class _AdminDashboardState extends State<AdminDashboard> {
                     color: Colors.grey.shade600,
                   ),
                 ),
-
                 const SizedBox(height: 22),
 
                 // STATISTICS CARDS
@@ -970,11 +962,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         Icons.show_chart_rounded,
                       ),
                       const SizedBox(height: 20),
-
                       _buildFilter(),
-
                       const SizedBox(height: 24),
-
                       LayoutBuilder(
                         builder: (context, constraints) {
                           final visibleRequests =

@@ -22,6 +22,10 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
   static const Color background = Color(0xFFF5F8F6);
   static const Color textDark = Color(0xFF1D3025);
 
+  static const double _collapsedSidebarWidth = 76;
+  static const double _expandedSidebarWidth = 258;
+  static const double _desktopContentOffset = 282;
+
   List<Map<String, dynamic>> _entries = [];
   List<Map<String, dynamic>> _filtered = [];
 
@@ -398,7 +402,6 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
     );
 
     String category = existing?['category'] as String? ?? 'General';
-
     bool saving = false;
 
     try {
@@ -964,45 +967,216 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
     return Column(children: _filtered.map(_buildFAQCard).toList());
   }
 
+  // DESKTOP TOOLBAR
+  Widget _buildDesktopToolbar() {
+    return Container(
+      height: 68,
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE8EFEA))),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: _desktopContentOffset, right: 28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1050),
+            child: Row(
+              children: [
+                Text(
+                  'Knowledge Base',
+                  style: GoogleFonts.poppins(
+                    color: textDark,
+                    fontSize: 27,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh_rounded, color: textDark),
+                  tooltip: 'Refresh knowledge base',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // MAIN SCREEN
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth >= 900;
+
+    final pageBody = RefreshIndicator(
+      onRefresh: _load,
+      color: primary,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(
+          left: isDesktop
+              ? _desktopContentOffset
+              : screenWidth > 600
+              ? 28
+              : 18,
+          right: screenWidth > 600 ? 28 : 18,
+          top: 22,
+          bottom: 22,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1050),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Chatbot Knowledge Base',
+                  style: GoogleFonts.poppins(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: textDark,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'Manage the questions and answers used by the SmartSchool chatbot.',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+                const SizedBox(height: 22),
+
+                _buildSummaryCards(),
+
+                const SizedBox(height: 26),
+
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(screenWidth > 600 ? 20 : 14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFFE8EFEA)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: primary.withValues(alpha: 0.035),
+                        blurRadius: 25,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle(
+                        'Knowledge Entries',
+                        'Add, update, and organize chatbot responses',
+                        Icons.psychology_outlined,
+                      ),
+                      const SizedBox(height: 22),
+
+                      _buildSearchBar(),
+
+                      const SizedBox(height: 16),
+
+                      _buildCategoryFilters(),
+
+                      const SizedBox(height: 22),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'FAQ Directory',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: textDark,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${_filtered.length} entries',
+                            style: GoogleFonts.poppins(
+                              fontSize: 10,
+                              color: Colors.grey.shade500,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      _buildFAQList(),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 30),
+
+                Center(
+                  child: Text(
+                    'SmartSchool • Medina Ipil College',
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      color: Colors.grey.shade500,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 70),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
 
     return Scaffold(
       backgroundColor: background,
-      drawer: const AppDrawer(),
 
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: textDark),
-        title: Text(
-          'Knowledge Base',
-          style: GoogleFonts.poppins(
-            color: textDark,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go(AppRoutes.adminDashboard),
-        ),
-        actions: [
-          IconButton(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh knowledge base',
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFE8EFEA), height: 1),
-        ),
-      ),
+      // MOBILE DRAWER
+      drawer: isDesktop ? null : const AppDrawer(),
+
+      // MOBILE APP BAR
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
+              elevation: 0,
+              iconTheme: const IconThemeData(color: textDark),
+              title: Text(
+                'Knowledge Base',
+                style: GoogleFonts.poppins(
+                  color: textDark,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () {
+                  context.go(AppRoutes.adminDashboard);
+                },
+              ),
+              actions: [
+                IconButton(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh_rounded),
+                  tooltip: 'Refresh knowledge base',
+                ),
+                const SizedBox(width: 8),
+              ],
+              bottom: const PreferredSize(
+                preferredSize: Size.fromHeight(1),
+                child: Divider(height: 1, color: Color(0xFFE8EFEA)),
+              ),
+            ),
 
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showEditor(),
@@ -1015,128 +1189,32 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
         ),
       ),
 
-      body: RefreshIndicator(
-        onRefresh: _load,
-        color: primary,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.symmetric(
-            horizontal: screenWidth > 600 ? 28 : 18,
-            vertical: 22,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1050),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      // DESKTOP SIDEBAR AND PAGE CONTENT
+      body: isDesktop
+          ? SafeArea(
+              child: Stack(
                 children: [
-                  Text(
-                    'Chatbot Knowledge Base',
-                    style: GoogleFonts.poppins(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    'Manage the questions and answers used by the SmartSchool chatbot.',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-
-                  const SizedBox(height: 22),
-
-                  // SUMMARY
-                  _buildSummaryCards(),
-
-                  const SizedBox(height: 26),
-
-                  // KNOWLEDGE DIRECTORY
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.all(screenWidth > 600 ? 20 : 14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: const Color(0xFFE8EFEA)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: primary.withValues(alpha: 0.035),
-                          blurRadius: 25,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
+                  // PAGE CONTENT
+                  Positioned.fill(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _sectionTitle(
-                          'Knowledge Entries',
-                          'Add, update, and organize chatbot responses',
-                          Icons.psychology_outlined,
-                        ),
-
-                        const SizedBox(height: 22),
-
-                        _buildSearchBar(),
-
-                        const SizedBox(height: 16),
-
-                        _buildCategoryFilters(),
-
-                        const SizedBox(height: 22),
-
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'FAQ Directory',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: textDark,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${_filtered.length} entries',
-                              style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                color: Colors.grey.shade500,
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        _buildFAQList(),
+                        _buildDesktopToolbar(),
+                        Expanded(child: pageBody),
                       ],
                     ),
                   ),
 
-                  const SizedBox(height: 30),
-
-                  Center(
-                    child: Text(
-                      'SmartSchool • Medina Ipil College',
-                      style: GoogleFonts.poppins(
-                        fontSize: 10,
-                        color: Colors.grey.shade500,
-                      ),
-                    ),
+                  // HOVER SIDEBAR
+                  const Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: AppDrawer(sidebarMode: true),
                   ),
-
-                  const SizedBox(height: 70),
                 ],
               ),
-            ),
-          ),
-        ),
-      ),
+            )
+          : pageBody,
     );
   }
 }

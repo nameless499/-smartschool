@@ -39,6 +39,8 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
   static const Color _brandGreenDark = Color(0xFF004D26);
   static const Color _bgColor = Color(0xFFF3F7F5);
 
+  static const double _collapsedSidebarWidth = 76;
+
   @override
   void initState() {
     super.initState();
@@ -46,7 +48,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
   }
 
   Future<void> _loadData() async {
-    if (mounted) setState(() => _isLoading = true);
+    if (mounted) {
+      setState(() => _isLoading = true);
+    }
 
     try {
       final requests = await _repository.getAllRequests();
@@ -57,6 +61,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
 
       for (final req in requests) {
         final status = req.status.toLowerCase();
+
         if (status == 'pending') pending++;
         if (status == 'processing') processing++;
         if (status == 'completed') completed++;
@@ -69,13 +74,17 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
         _pendingCount = pending;
         _processingCount = processing;
         _completedCount = completed;
+
         _calculateChartData();
         _calculateMostRequested();
+
         _isLoading = false;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() => _isLoading = false);
+
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Failed to load stats: $e')));
@@ -84,9 +93,12 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
 
   void _calculateChartData() {
     final now = DateTime.now();
+
     final spots = <FlSpot>[];
     final labels = <String>[];
+
     double maxVal = 5;
+
     _bucketRequests.clear();
 
     if (_filterMode == 'Daily') {
@@ -96,49 +108,69 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
           now.month,
           now.day,
         ).subtract(Duration(days: i));
+
         final nextDate = date.add(const Duration(days: 1));
 
         final reqs = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
+
           return !local.isBefore(date) && local.isBefore(nextDate);
         }).toList();
 
         final index = 6 - i;
+
         _bucketRequests[index] = reqs;
+
         spots.add(FlSpot(index.toDouble(), reqs.length.toDouble()));
 
         const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
         labels.add(days[date.weekday - 1]);
-        if (reqs.length > maxVal) maxVal = reqs.length.toDouble();
+
+        if (reqs.length > maxVal) {
+          maxVal = reqs.length.toDouble();
+        }
       }
     } else if (_filterMode == 'Weekly') {
       for (int i = 3; i >= 0; i--) {
         final endDate = now.subtract(Duration(days: i * 7));
+
         final startDate = endDate.subtract(const Duration(days: 7));
 
         final reqs = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
+
           return local.isAfter(startDate) && !local.isAfter(endDate);
         }).toList();
 
         final index = 3 - i;
+
         _bucketRequests[index] = reqs;
+
         spots.add(FlSpot(index.toDouble(), reqs.length.toDouble()));
+
         labels.add('Wk ${4 - i}');
-        if (reqs.length > maxVal) maxVal = reqs.length.toDouble();
+
+        if (reqs.length > maxVal) {
+          maxVal = reqs.length.toDouble();
+        }
       }
     } else {
       for (int i = 5; i >= 0; i--) {
         final date = DateTime(now.year, now.month - i, 1);
+
         final nextDate = DateTime(now.year, now.month - i + 1, 1);
 
         final reqs = _allRequests.where((r) {
           final local = r.createdAt.toLocal();
+
           return !local.isBefore(date) && local.isBefore(nextDate);
         }).toList();
 
         final index = 5 - i;
+
         _bucketRequests[index] = reqs;
+
         spots.add(FlSpot(index.toDouble(), reqs.length.toDouble()));
 
         const months = [
@@ -155,8 +187,12 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
           'Nov',
           'Dec',
         ];
+
         labels.add(months[date.month - 1]);
-        if (reqs.length > maxVal) maxVal = reqs.length.toDouble();
+
+        if (reqs.length > maxVal) {
+          maxVal = reqs.length.toDouble();
+        }
       }
     }
 
@@ -167,11 +203,14 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
 
   void _calculateMostRequested() {
     final Map<String, int> counts = {};
+
     for (final req in _allRequests) {
       counts[req.documentName] = (counts[req.documentName] ?? 0) + 1;
     }
+
     final sortedEntries = counts.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
+
     _mostRequested = sortedEntries.take(5).toList();
   }
 
@@ -190,6 +229,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
       'Nov',
       'Dec',
     ];
+
     return '${months[date.month - 1]} ${date.day}';
   }
 
@@ -208,44 +248,66 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
       'November',
       'December',
     ];
+
     return months[month - 1];
   }
+
+  // ============================================================
+  // MAIN BUILD
+  // ============================================================
 
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<AuthProvider>().profile;
+
     final screenWidth = MediaQuery.of(context).size.width;
     final isDesktop = screenWidth > 800;
 
     return Scaffold(
       backgroundColor: _bgColor,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        leading: isDesktop ? null : const AppDrawerMenuButton(),
-        title: Text(
-          'Registrar Dashboard',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            color: _brandGreenDark,
-          ),
-        ),
-        backgroundColor: _bgColor,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: _brandGreenDark),
-        actions: const [NotificationBell(), SizedBox(width: 16)],
-      ),
-      body: SafeArea(
-        child: isDesktop
-            ? Stack(
-                clipBehavior: Clip.hardEdge,
+
+      drawer: isDesktop ? null : const AppDrawer(),
+
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              automaticallyImplyLeading: false,
+              leading: const AppDrawerMenuButton(),
+              title: Text(
+                'Registrar Dashboard',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w800,
+                  color: _brandGreenDark,
+                ),
+              ),
+              backgroundColor: _bgColor,
+              elevation: 0,
+              iconTheme: const IconThemeData(color: _brandGreenDark),
+              actions: const [NotificationBell(), SizedBox(width: 16)],
+            ),
+
+      body: isDesktop
+          ? SafeArea(
+              child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  // The dashboard occupies the full available area.
-                  // Its position and width do not change on sidebar hover.
+                  // MAIN DASHBOARD AND DESKTOP TOOLBAR
                   Positioned.fill(
-                    child: _buildDashboardContent(profile?.fullName, true),
+                    child: Column(
+                      children: [
+                        _buildDesktopToolbar(),
+
+                        Expanded(
+                          child: _buildDashboardContent(
+                            profile?.fullName,
+                            true,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
 
-                  // The sidebar is layered above the dashboard.
+                  // SIDEBAR OVERLAYS THE TOOLBAR AND DASHBOARD
                   const Positioned(
                     left: 0,
                     top: 0,
@@ -253,11 +315,52 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                     child: AppDrawer(sidebarMode: true),
                   ),
                 ],
-              )
-            : _buildDashboardContent(profile?.fullName, false),
+              ),
+            )
+          : SafeArea(child: _buildDashboardContent(profile?.fullName, false)),
+    );
+  }
+
+  // ============================================================
+  // DESKTOP TOOLBAR
+  // ============================================================
+
+  Widget _buildDesktopToolbar() {
+    return Container(
+      height: kToolbarHeight,
+      width: double.infinity,
+
+      // FIX: Move toolbar content beyond the expanded sidebar.
+      padding: const EdgeInsets.only(left: 300, right: 16),
+
+      decoration: BoxDecoration(
+        color: _bgColor,
+        border: Border(
+          bottom: BorderSide(color: Colors.grey.shade200, width: 0.7),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Registrar Dashboard',
+              style: GoogleFonts.poppins(
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                color: _brandGreenDark,
+              ),
+            ),
+          ),
+
+          const NotificationBell(),
+        ],
       ),
     );
   }
+
+  // ============================================================
+  // DASHBOARD CONTENT
+  // ============================================================
 
   Widget _buildDashboardContent(String? fullName, bool isDesktop) {
     return RefreshIndicator(
@@ -265,14 +368,16 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
       color: _brandGreen,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        // Keep a permanent gutter for the collapsed sidebar on desktop.
-        // This padding does not animate when the sidebar expands.
+
+        // Permanent space for the collapsed sidebar.
+        // Hover expansion does not move the dashboard.
         padding: EdgeInsets.fromLTRB(
           isDesktop ? 100 : 24,
           16,
           isDesktop ? 32 : 24,
           32,
         ),
+
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1000),
@@ -280,11 +385,17 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildGreeting(fullName),
+
                 const SizedBox(height: 32),
+
                 _buildQuickStats(),
+
                 const SizedBox(height: 32),
+
                 _buildRequestVolumeCard(isDesktop),
+
                 const SizedBox(height: 24),
+
                 _buildMostRequestedCard(),
               ],
             ),
@@ -305,12 +416,14 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
         Text(
           'Welcome, $firstName!',
           style: GoogleFonts.poppins(
-            fontSize: 28,
+            fontSize: 20,
             fontWeight: FontWeight.bold,
             color: _brandGreenDark,
           ),
         ),
+
         const SizedBox(height: 4),
+
         Text(
           'Here is the overview of student requests.',
           style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey.shade600),
@@ -323,6 +436,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 520;
+
         if (compact) {
           return Column(
             children: [
@@ -336,7 +450,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                       Colors.orange,
                     ),
                   ),
+
                   const SizedBox(width: 12),
+
                   Expanded(
                     child: _buildStatCard(
                       'Processing',
@@ -347,7 +463,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                   ),
                 ],
               ),
+
               const SizedBox(height: 12),
+
               _buildStatCard(
                 'Completed',
                 _isLoading ? '...' : _completedCount.toString(),
@@ -369,7 +487,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 Colors.orange,
               ),
             ),
+
             const SizedBox(width: 12),
+
             Expanded(
               child: _buildStatCard(
                 'Processing',
@@ -378,7 +498,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 Colors.blue,
               ),
             ),
+
             const SizedBox(width: 12),
+
             Expanded(
               child: _buildStatCard(
                 'Completed',
@@ -418,7 +540,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
             Row(
               children: [
                 _buildSectionIcon(Icons.show_chart_rounded),
+
                 const SizedBox(width: 12),
+
                 Text(
                   'Request Volume',
                   style: GoogleFonts.poppins(
@@ -429,12 +553,15 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 ),
               ],
             ),
+
             const SizedBox(height: 16),
+
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: ['Daily', 'Weekly', 'Monthly'].map((mode) {
                   final selected = _filterMode == mode;
+
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
@@ -465,7 +592,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 }).toList(),
               ),
             ),
+
             const SizedBox(height: 24),
+
             LayoutBuilder(
               builder: (context, constraints) {
                 final visibleRequests =
@@ -479,7 +608,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(flex: 3, child: _buildChart()),
+
                       const SizedBox(width: 32),
+
                       Expanded(
                         flex: 2,
                         child: _buildRecentRequestsList(visibleRequests),
@@ -491,7 +622,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 return Column(
                   children: [
                     _buildChart(),
+
                     const SizedBox(height: 24),
+
                     _buildRecentRequestsList(visibleRequests),
                   ],
                 );
@@ -518,7 +651,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
             Row(
               children: [
                 _buildSectionIcon(Icons.bar_chart_rounded),
+
                 const SizedBox(width: 12),
+
                 Expanded(
                   child: Text(
                     'Most Requested Documents',
@@ -531,7 +666,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 ),
               ],
             ),
+
             const SizedBox(height: 24),
+
             if (_isLoading)
               const Center(child: CircularProgressIndicator(color: _brandGreen))
             else if (_mostRequested.isEmpty)
@@ -544,6 +681,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
             else
               ..._mostRequested.map((entry) {
                 final total = _allRequests.length;
+
                 final percentage = total == 0 ? 0.0 : entry.value / total;
 
                 return Padding(
@@ -565,7 +703,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                               ),
                             ),
                           ),
+
                           const SizedBox(width: 8),
+
                           Text(
                             '${entry.value} reqs',
                             style: GoogleFonts.poppins(
@@ -576,7 +716,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                           ),
                         ],
                       ),
+
                       const SizedBox(height: 8),
+
                       ClipRRect(
                         borderRadius: BorderRadius.circular(10),
                         child: LinearProgressIndicator(
@@ -617,6 +759,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
           : LineChart(
               LineChartData(
                 lineTouchData: _buildLineTouchData(),
+
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
@@ -627,12 +770,17 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                     dashArray: [5, 5],
                   ),
                 ),
+
                 titlesData: _buildTitlesData(),
+
                 borderData: FlBorderData(show: false),
+
                 minX: 0,
                 maxX: (_xAxisLabels.length - 1).toDouble(),
+
                 minY: 0,
                 maxY: _maxY,
+
                 lineBarsData: [
                   LineChartBarData(
                     spots: _chartSpots,
@@ -640,16 +788,19 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                     color: _brandGreen,
                     barWidth: 4,
                     isStrokeCapRound: true,
+
                     dotData: FlDotData(
                       show: true,
-                      getDotPainter: (spot, percent, barData, index) =>
-                          FlDotCirclePainter(
-                            radius: 4,
-                            color: Colors.white,
-                            strokeWidth: 2,
-                            strokeColor: _brandGreen,
-                          ),
+                      getDotPainter: (spot, percent, barData, index) {
+                        return FlDotCirclePainter(
+                          radius: 4,
+                          color: Colors.white,
+                          strokeWidth: 2,
+                          strokeColor: _brandGreen,
+                        );
+                      },
                     ),
+
                     belowBarData: BarAreaData(
                       show: true,
                       gradient: LinearGradient(
@@ -706,7 +857,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
               ),
             ),
           ),
+
           const Divider(height: 1, color: Colors.white),
+
           Expanded(
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -715,12 +868,16 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                   const Divider(height: 1, color: Colors.white),
               itemBuilder: (context, index) {
                 final req = requests[index];
+
                 final name = req.studentName;
+
                 final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
 
                 return ListTile(
                   dense: true,
+
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+
                   leading: CircleAvatar(
                     radius: 14,
                     backgroundColor: _brandGreen.withValues(alpha: 0.1),
@@ -733,6 +890,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                       ),
                     ),
                   ),
+
                   title: Text(
                     name,
                     style: GoogleFonts.poppins(
@@ -742,6 +900,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+
                   subtitle: Text(
                     req.documentName,
                     style: GoogleFonts.poppins(
@@ -751,6 +910,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+
                   trailing: Text(
                     _formatDate(req.createdAt.toLocal()),
                     style: GoogleFonts.poppins(
@@ -793,7 +953,9 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
             ),
             child: Icon(icon, color: color, size: 20),
           ),
+
           const SizedBox(height: 12),
+
           Text(
             value,
             style: GoogleFonts.poppins(
@@ -802,6 +964,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
               color: _brandGreenDark,
             ),
           ),
+
           Text(
             title,
             style: GoogleFonts.poppins(
@@ -828,20 +991,26 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
         maxContentWidth: 250,
         fitInsideHorizontally: true,
         fitInsideVertically: true,
+
         getTooltipItems: (touchedBarSpots) {
           return touchedBarSpots.map((barSpot) {
             final index = barSpot.x.toInt();
+
             final reqs = _bucketRequests[index] ?? [];
+
             String title = '';
 
             if (_filterMode == 'Daily') {
               final date = DateTime.now().subtract(Duration(days: 6 - index));
+
               title = _formatDate(date);
             } else if (_filterMode == 'Weekly') {
               final endDate = DateTime.now().subtract(
                 Duration(days: (3 - index) * 7),
               );
+
               final startDate = endDate.subtract(const Duration(days: 7));
+
               title = '${_formatDate(startDate)} - ${_formatDate(endDate)}';
             } else {
               final date = DateTime(
@@ -849,23 +1018,30 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 DateTime.now().month - (5 - index),
                 1,
               );
+
               title = '${_formatMonth(date.month)} ${date.year}';
             }
 
             String tooltipText = '📅 $title\n';
+
             if (reqs.isEmpty) {
               tooltipText += 'No requests';
             } else {
               tooltipText += '─────────────\n';
+
               const displayLimit = 4;
 
               for (int i = 0; i < reqs.length && i < displayLimit; i++) {
                 final req = reqs[i];
+
                 String docName = req.documentName;
+
                 if (docName.length > 15) {
                   docName = '${docName.substring(0, 13)}...';
                 }
+
                 final firstName = req.studentName.split(' ').first;
+
                 tooltipText += '• $firstName - $docName\n';
               }
 
@@ -893,15 +1069,20 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
   FlTitlesData _buildTitlesData() {
     return FlTitlesData(
       show: true,
+
       rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+
       topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+
       bottomTitles: AxisTitles(
         sideTitles: SideTitles(
           showTitles: true,
           reservedSize: 30,
           interval: 1,
+
           getTitlesWidget: (value, meta) {
             final index = value.toInt();
+
             if (index >= 0 && index < _xAxisLabels.length) {
               return SideTitleWidget(
                 axisSide: meta.axisSide,
@@ -915,15 +1096,18 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 ),
               );
             }
+
             return const SizedBox.shrink();
           },
         ),
       ),
+
       leftTitles: AxisTitles(
         sideTitles: SideTitles(
           showTitles: true,
           interval: 1,
           reservedSize: 28,
+
           getTitlesWidget: (value, meta) {
             if (value == value.roundToDouble()) {
               return Text(
@@ -934,6 +1118,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                 ),
               );
             }
+
             return const SizedBox.shrink();
           },
         ),

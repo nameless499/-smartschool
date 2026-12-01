@@ -24,7 +24,6 @@ class DocumentRequest {
   final int? releasedFileSize;
   final String? releasedNotes;
 
-  // 👇 NEW: Requirements fields
   final bool requirementsPassed;
   final DateTime? requirementsSubmittedAt;
   final List<String> requirementFiles;
@@ -57,58 +56,63 @@ class DocumentRequest {
     this.releasedFileName,
     this.releasedFileSize,
     this.releasedNotes,
-
-    // 👇 NEW: Requirements fields
     this.requirementsPassed = false,
     this.requirementsSubmittedAt,
     this.requirementFiles = const [],
-
     required this.createdAt,
     required this.updatedAt,
   });
 
+  static DateTime? _parseDate(dynamic value) {
+    if (value == null) return null;
+
+    return DateTime.tryParse(value.toString());
+  }
+
+  static List<String> _parseRequirementFiles(dynamic value) {
+    if (value == null || value is! List) {
+      return [];
+    }
+
+    return value
+        .where((item) => item != null)
+        .map((item) => item.toString())
+        .toList();
+  }
+
   factory DocumentRequest.fromJson(Map<String, dynamic> json) {
     return DocumentRequest(
-      id: json['id'] as String,
-      requestNumber: json['request_number'] as String,
-      studentId: json['student_id'] as String?,
-      studentName: json['student_name'] as String,
-      studentEmail: json['student_email'] as String?,
-      documentTypeId: json['document_type_id'] as String?,
-      documentName: json['document_name'] as String,
-      quantity: json['quantity'] as int? ?? 1,
+      id: json['id']?.toString() ?? '',
+      requestNumber: json['request_number']?.toString() ?? '',
+      studentId: json['student_id']?.toString(),
+      studentName: json['student_name']?.toString() ?? '',
+      studentEmail: json['student_email']?.toString(),
+      documentTypeId: json['document_type_id']?.toString(),
+      documentName: json['document_name']?.toString() ?? '',
+      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
       unitPrice: (json['unit_price'] as num?)?.toDouble() ?? 0.0,
       totalAmount: (json['total_amount'] as num?)?.toDouble() ?? 0.0,
-      purpose: json['purpose'] as String?,
-      status: json['status'] as String? ?? 'Pending',
-      paymentStatus: json['payment_status'] as String? ?? 'Unpaid',
-      paymentReference: json['payment_reference'] as String?,
-      processedBy: json['processed_by'] as String?,
-      processedAt: json['processed_at'] != null
-          ? DateTime.parse(json['processed_at'] as String)
-          : null,
-      releasedAt: json['released_at'] != null
-          ? DateTime.parse(json['released_at'] as String)
-          : null,
-      verificationCode: json['verification_code'] as String?,
-      qrCode: json['qr_code'] as String?,
-      notes: json['notes'] as String?,
-      releasedFilePath: json['released_file_path'] as String?,
-      releasedFileName: json['released_file_name'] as String?,
-      releasedFileSize: json['released_file_size'] as int?,
-      releasedNotes: json['released_notes'] as String?,
+      purpose: json['purpose']?.toString(),
+      status: json['status']?.toString() ?? 'Pending',
+      paymentStatus: json['payment_status']?.toString() ?? 'Unpaid',
+      paymentReference: json['payment_reference']?.toString(),
+      processedBy: json['processed_by']?.toString(),
+      processedAt: _parseDate(json['processed_at']),
+      releasedAt: _parseDate(json['released_at']),
+      verificationCode: json['verification_code']?.toString(),
+      qrCode: json['qr_code']?.toString(),
+      notes: json['notes']?.toString(),
+      releasedFilePath: json['released_file_path']?.toString(),
+      releasedFileName: json['released_file_name']?.toString(),
+      releasedFileSize: (json['released_file_size'] as num?)?.toInt(),
+      releasedNotes: json['released_notes']?.toString(),
 
-      // 👇 NEW: Parse requirements fields from JSON
       requirementsPassed: json['requirements_passed'] as bool? ?? false,
-      requirementsSubmittedAt: json['requirements_submitted_at'] != null
-          ? DateTime.parse(json['requirements_submitted_at'] as String)
-          : null,
-      requirementFiles: json['requirement_files'] != null
-          ? List<String>.from(json['requirement_files'] as List)
-          : const [],
+      requirementsSubmittedAt: _parseDate(json['requirements_submitted_at']),
+      requirementFiles: _parseRequirementFiles(json['requirement_files']),
 
-      createdAt: DateTime.parse(json['created_at'] as String),
-      updatedAt: DateTime.parse(json['updated_at'] as String),
+      createdAt: _parseDate(json['created_at']) ?? DateTime.now(),
+      updatedAt: _parseDate(json['updated_at']) ?? DateTime.now(),
     );
   }
 
@@ -127,24 +131,25 @@ class DocumentRequest {
       'status': status,
       'payment_status': paymentStatus,
       'payment_reference': paymentReference,
-
-      // 👇 NEW: Include requirements fields in payload
       'requirements_passed': requirementsPassed,
       'requirements_submitted_at': requirementsSubmittedAt?.toIso8601String(),
       'requirement_files': requirementFiles,
-
       'updated_at': DateTime.now().toIso8601String(),
     };
   }
 
   bool get isPaid => paymentStatus.toLowerCase() == 'paid';
+
   bool get isCompleted => status.toLowerCase() == 'completed';
+
   bool get isPending => status.toLowerCase() == 'pending';
+
   bool get isProcessing => status.toLowerCase() == 'processing';
+
   bool get hasReleasedFile =>
       releasedFilePath != null && releasedFilePath!.isNotEmpty;
 
-  // 👇 NEW: Convenience getters for requirements
   bool get hasRequirements => requirementFiles.isNotEmpty;
+
   int get requirementCount => requirementFiles.length;
 }

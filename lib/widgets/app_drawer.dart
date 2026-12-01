@@ -5,11 +5,6 @@ import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
 import '../routes/app_routes.dart';
 
-/// Use AppDrawer() in Scaffold.drawer for the normal mobile drawer.
-///
-/// For desktop, place AppDrawer(sidebarMode: true) in a Stack using
-/// Positioned(left: 0, top: 0, bottom: 0, child: ...). The expanded panel
-/// overlays the page instead of changing the page's available width.
 class AppDrawer extends StatefulWidget {
   final bool sidebarMode;
 
@@ -27,6 +22,7 @@ class _AppDrawerState extends State<AppDrawer> {
   static const Color _greenTint = Color(0xFFEAF4ED);
   static const Color _canvas = Color(0xFFFFFFFF);
   static const Color _border = Color(0xFFE8EEE9);
+
   static const double _collapsedWidth = 76;
   static const double _expandedWidth = 258;
 
@@ -37,6 +33,7 @@ class _AppDrawerState extends State<AppDrawer> {
     final authProvider = context.watch<AuthProvider>();
     final profile = authProvider.profile;
     final role = authProvider.role ?? '';
+
     final currentPath = GoRouter.of(
       context,
     ).routeInformationProvider.value.uri.path;
@@ -95,6 +92,7 @@ class _AppDrawerState extends State<AppDrawer> {
             ),
             children: [
               _sectionLabel('WORKSPACE'),
+
               _item(
                 icon: Icons.grid_view_rounded,
                 label: 'Dashboard',
@@ -104,6 +102,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     currentPath == AppRoutes.adminDashboard,
                 onTap: () {
                   _closeDrawerIfNeeded(context);
+
                   if (role == 'student') {
                     context.go(AppRoutes.studentDashboard);
                   } else if (role == 'registrar') {
@@ -113,8 +112,11 @@ class _AppDrawerState extends State<AppDrawer> {
                   }
                 },
               ),
+
+              // STUDENT MENU
               if (role == 'student') ...[
                 _sectionLabel('STUDENT SERVICES'),
+
                 _item(
                   icon: Icons.description_outlined,
                   label: 'Request Document',
@@ -124,6 +126,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     context.go(AppRoutes.documentRequest);
                   },
                 ),
+
                 _item(
                   icon: Icons.receipt_long_outlined,
                   label: 'My Requests',
@@ -133,6 +136,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     context.go(AppRoutes.requestStatus);
                   },
                 ),
+
                 _item(
                   icon: Icons.account_balance_wallet_outlined,
                   label: 'Payments',
@@ -142,6 +146,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     context.go(AppRoutes.payments);
                   },
                 ),
+
                 _item(
                   icon: Icons.folder_open_outlined,
                   label: 'Released Documents',
@@ -152,8 +157,11 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
               ],
+
+              // REGISTRAR MENU
               if (role == 'registrar') ...[
                 _sectionLabel('REGISTRAR TOOLS'),
+
                 _item(
                   icon: Icons.manage_search_rounded,
                   label: 'Student Records',
@@ -163,6 +171,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     context.go(AppRoutes.studentRecords);
                   },
                 ),
+
                 _item(
                   icon: Icons.document_scanner_outlined,
                   label: 'Scanner',
@@ -175,6 +184,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     context.go(AppRoutes.scanner);
                   },
                 ),
+
                 _item(
                   icon: Icons.task_alt_rounded,
                   label: 'Process Requests',
@@ -185,8 +195,11 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
               ],
+
+              // ADMIN MENU
               if (role == 'admin') ...[
                 _sectionLabel('ADMINISTRATION'),
+
                 _item(
                   icon: Icons.groups_2_outlined,
                   label: 'Manage Users',
@@ -196,6 +209,18 @@ class _AppDrawerState extends State<AppDrawer> {
                     context.go(AppRoutes.userManagement);
                   },
                 ),
+
+                // ADMIN-ONLY STUDENT REQUESTS
+                _item(
+                  icon: Icons.assignment_outlined,
+                  label: 'Student Requests',
+                  active: currentPath == AppRoutes.adminStudentRequests,
+                  onTap: () {
+                    _closeDrawerIfNeeded(context);
+                    context.go(AppRoutes.adminStudentRequests);
+                  },
+                ),
+
                 _item(
                   icon: Icons.psychology_alt_outlined,
                   label: 'Knowledge Base',
@@ -205,6 +230,7 @@ class _AppDrawerState extends State<AppDrawer> {
                     context.go(AppRoutes.chatbotKnowledge);
                   },
                 ),
+
                 _item(
                   icon: Icons.school_outlined,
                   label: 'Student Records',
@@ -215,8 +241,11 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
               ],
+
+              // ACCOUNT MENU
               if (role == 'registrar' || role == 'admin') ...[
                 _sectionLabel('ACCOUNT'),
+
                 _item(
                   icon: Icons.person_outline_rounded,
                   label: 'My Profile',
@@ -534,6 +563,7 @@ class _AppDrawerState extends State<AppDrawer> {
                 onTap: () async {
                   _closeDrawerIfNeeded(context);
                   await authProvider.signOut();
+
                   if (context.mounted) {
                     context.go(AppRoutes.login);
                   }

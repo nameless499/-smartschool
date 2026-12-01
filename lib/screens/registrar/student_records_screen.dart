@@ -31,6 +31,8 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
   static const Color _brandGreenDark = Color(0xFF004D26);
   static const Color _bgColor = Color(0xFFF3F7F5);
 
+  static const double _desktopContentOffset = 282;
+
   @override
   void initState() {
     super.initState();
@@ -143,54 +145,45 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
 
     return Scaffold(
       backgroundColor: _bgColor,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        leading: isDesktop ? null : const AppDrawerMenuButton(),
-        title: Text(
-          'Student Records',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600,
-            color: _brandGreenDark,
-          ),
-        ),
-        backgroundColor: _bgColor,
-        elevation: 0,
-        centerTitle: false,
-        iconTheme: const IconThemeData(color: _brandGreenDark),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Sort Records',
-            icon: const Icon(Icons.sort_rounded, color: _brandGreenDark),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            onSelected: (value) {
-              setState(() => _sortOption = value);
-              _filterAndSort();
-            },
-            itemBuilder: (context) => [
-              _buildSortItem('Name (A-Z)'),
-              _buildSortItem('Name (Z-A)'),
-              _buildSortItem('Student ID'),
-              _buildSortItem('Course'),
-            ],
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
 
-      // Mobile uses the normal drawer. Desktop uses the overlay sidebar below.
+      // Mobile uses the normal drawer.
+      // Desktop uses the overlay sidebar below.
       drawer: isDesktop ? null : const AppDrawer(),
+
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              automaticallyImplyLeading: false,
+              leading: const AppDrawerMenuButton(),
+              title: Text(
+                'Student Records',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w600,
+                  color: _brandGreenDark,
+                ),
+              ),
+              backgroundColor: _bgColor,
+              elevation: 0,
+              centerTitle: false,
+              iconTheme: const IconThemeData(color: _brandGreenDark),
+              actions: [_buildSortMenu(), const SizedBox(width: 8)],
+            ),
 
       body: SafeArea(
         child: isDesktop
             ? Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  // The content stays in the same position while the sidebar
-                  // expands over it.
+                  // Desktop toolbar and original page content.
                   Positioned.fill(
-                    child: _buildStudentRecordsContent(isDesktop: true),
+                    child: Column(
+                      children: [
+                        _buildDesktopToolbar(),
+                        Expanded(
+                          child: _buildStudentRecordsContent(isDesktop: true),
+                        ),
+                      ],
+                    ),
                   ),
 
                   // Persistent desktop sidebar.
@@ -204,6 +197,61 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
               )
             : _buildStudentRecordsContent(isDesktop: false),
       ),
+    );
+  }
+
+  // DESKTOP TOOLBAR.
+  // Uses the same centered content width and left padding
+  // as the search field and student records list.
+  Widget _buildDesktopToolbar() {
+    return Container(
+      height: 68,
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE8EFEA), width: 1)),
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1100),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 100, right: 24),
+            child: Row(
+              children: [
+                Text(
+                  'Student Records',
+                  style: GoogleFonts.poppins(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w900,
+                    color: _brandGreenDark,
+                  ),
+                ),
+                const Spacer(),
+                _buildSortMenu(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // SORT MENU.
+  Widget _buildSortMenu() {
+    return PopupMenuButton<String>(
+      tooltip: 'Sort Records',
+      icon: const Icon(Icons.sort_rounded, color: _brandGreenDark),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      onSelected: (value) {
+        setState(() => _sortOption = value);
+        _filterAndSort();
+      },
+      itemBuilder: (context) => [
+        _buildSortItem('Name (A-Z)'),
+        _buildSortItem('Name (Z-A)'),
+        _buildSortItem('Student ID'),
+        _buildSortItem('Course'),
+      ],
     );
   }
 

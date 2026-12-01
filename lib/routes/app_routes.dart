@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-import 'package:image_picker/image_picker.dart'; // 👈 Imported for XFile
-import '../providers/auth_provider.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../providers/auth_provider.dart';
 import '../models/document_request.dart';
 
 import '../screens/auth/login_screen.dart';
@@ -11,18 +11,23 @@ import '../screens/auth/register_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/change_password_screen.dart';
 import '../screens/landing/landing_screen.dart';
+
 import '../screens/student/student_dashboard.dart';
 import '../screens/student/student_profile.dart';
 import '../screens/student/verify_student_id_screen.dart';
+
 import '../screens/registrar/registrar_dashboard.dart';
 import '../screens/registrar/student_records_screen.dart';
 import '../screens/registrar/document_processing_screen.dart';
 import '../screens/registrar/student_detail_screen.dart';
 import '../screens/registrar/verify_staff_screen.dart';
 import '../screens/registrar/request_detail_screen.dart';
+
 import '../screens/admin/admin_dashboard.dart';
 import '../screens/admin/user_management_screen.dart';
 import '../screens/admin/chatbot_knowledge_screen.dart';
+import '../screens/admin/admin_student_requests_screen.dart';
+
 import '../screens/chatbot/chatbot_screen.dart';
 import '../screens/scanner/scanner_screen.dart';
 import '../screens/scanner/scan_preview_screen.dart';
@@ -42,6 +47,7 @@ class AppRoutes {
 
   static const String profile = '/profile';
 
+  // STUDENT
   static const String studentDashboard = '/student';
   static const String studentProfile = '/student/profile';
   static const String verifyStudentId = '/student/verify';
@@ -51,6 +57,7 @@ class AppRoutes {
   static const String payments = '/student/payments';
   static const String releasedDocs = '/student/released';
 
+  // REGISTRAR
   static const String registrarDashboard = '/registrar';
   static const String studentRecords = '/registrar/records';
   static const String documentProcessing = '/registrar/processing';
@@ -63,14 +70,18 @@ class AppRoutes {
   static const String scannerPreview = '/registrar/scanner/preview';
   static const String scannerExtract = '/registrar/scanner/extract';
 
+  // ADMIN
   static const String adminDashboard = '/admin';
   static const String userManagement = '/admin/users';
   static const String chatbotKnowledge = '/admin/knowledge';
+  static const String adminStudentRequests = '/admin/student-requests';
 
   static GoRouter router = GoRouter(
     initialLocation: landing,
+
     redirect: (context, state) {
       final authProvider = context.read<AuthProvider>();
+
       final isAuthenticated = authProvider.isAuthenticated;
       final role = authProvider.role;
       final path = state.uri.path;
@@ -81,6 +92,7 @@ class AppRoutes {
         return null;
       }
 
+      // NOT AUTHENTICATED
       if (!isAuthenticated) {
         final publicPaths = [
           landing,
@@ -89,47 +101,70 @@ class AppRoutes {
           forgotPassword,
           changePassword,
         ];
-        if (!publicPaths.contains(path)) return login;
+
+        if (!publicPaths.contains(path)) {
+          return login;
+        }
+
         return null;
       }
 
+      // AUTHENTICATED PUBLIC ROUTES
       if (path == landing ||
           path == login ||
           path == register ||
           path == forgotPassword) {
-        if (authProvider.profile == null) return null;
+        if (authProvider.profile == null) {
+          return null;
+        }
+
         return _defaultRouteForRole(role);
       }
 
       if (path == changePassword) return null;
       if (path == profile) return null;
 
+      // STUDENT VERIFICATION
       if (role == 'student') {
         final isVerified = authProvider.isVerified;
-        if (!isVerified && path != verifyStudentId) return verifyStudentId;
-        if (isVerified && path == verifyStudentId) return studentDashboard;
+
+        if (!isVerified && path != verifyStudentId) {
+          return verifyStudentId;
+        }
+
+        if (isVerified && path == verifyStudentId) {
+          return studentDashboard;
+        }
       }
 
+      // STAFF VERIFICATION
       if (role == 'registrar' || role == 'admin') {
         final isStaffVerified = authProvider.isStaffVerified;
-        if (!isStaffVerified && path != verifyStaff) return verifyStaff;
+
+        if (!isStaffVerified && path != verifyStaff) {
+          return verifyStaff;
+        }
+
         if (isStaffVerified && path == verifyStaff) {
           return role == 'admin' ? adminDashboard : registrarDashboard;
         }
       }
 
+      // REGISTRAR ROUTE PROTECTION
       if (path.startsWith('/registrar') &&
           role != 'registrar' &&
           role != 'admin') {
         return _defaultRouteForRole(role);
       }
 
+      // ADMIN-ONLY ROUTE PROTECTION
       if (path.startsWith('/admin') && role != 'admin') {
         return _defaultRouteForRole(role);
       }
 
       return null;
     },
+
     routes: [
       // PUBLIC
       GoRoute(
@@ -233,8 +268,6 @@ class AppRoutes {
         name: 'scanner',
         builder: (context, state) => const ScannerScreen(),
       ),
-
-      // 👇 THE FIX IS HERE
       GoRoute(
         path: scannerPreview,
         name: 'scannerPreview',
@@ -256,10 +289,13 @@ class AppRoutes {
         name: 'studentDetail',
         builder: (context, state) {
           final student = state.extra as Map<String, dynamic>?;
-          if (student == null)
+
+          if (student == null) {
             return const Scaffold(
               body: Center(child: Text('Student not found')),
             );
+          }
+
           return StudentDetailScreen(student: student);
         },
       ),
@@ -268,10 +304,13 @@ class AppRoutes {
         name: 'requestDetail',
         builder: (context, state) {
           final request = state.extra as DocumentRequest?;
-          if (request == null)
+
+          if (request == null) {
             return const Scaffold(
               body: Center(child: Text('Request not found')),
             );
+          }
+
           return RequestDetailScreen(request: request);
         },
       ),
@@ -291,6 +330,11 @@ class AppRoutes {
         path: chatbotKnowledge,
         name: 'chatbotKnowledge',
         builder: (context, state) => const ChatbotKnowledgeScreen(),
+      ),
+      GoRoute(
+        path: adminStudentRequests,
+        name: 'adminStudentRequests',
+        builder: (context, state) => const AdminStudentRequestsScreen(),
       ),
     ],
   );

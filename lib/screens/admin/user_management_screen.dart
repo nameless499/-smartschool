@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../widgets/app_drawer.dart';
 
@@ -19,6 +19,10 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   static const Color secondary = Color(0xFF2E9B61);
   static const Color background = Color(0xFFF5F8F6);
   static const Color textDark = Color(0xFF1D3025);
+
+  static const double _collapsedSidebarWidth = 76;
+  static const double _expandedSidebarWidth = 258;
+  static const double _desktopContentOffset = 282;
 
   List<Map<String, dynamic>> _users = [];
   List<Map<String, dynamic>> _filtered = [];
@@ -313,8 +317,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 600 ? 4 : 2;
-
         const spacing = 12.0;
+
         final cardWidth =
             (constraints.maxWidth - (spacing * (columns - 1))) / columns;
 
@@ -557,8 +561,6 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   }
 
   // USER DIRECTORY CONTENT
-  // Uses Wrap instead of nested ListView/GridView.
-  // The main page handles scrolling.
   Widget _buildUserList() {
     if (_isLoading) {
       return const SizedBox(
@@ -639,7 +641,6 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 650 ? 2 : 1;
-
         const spacing = 12.0;
 
         final cardWidth = columns == 2
@@ -657,162 +658,223 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     );
   }
 
-  // MAIN SCREEN
-  @override
-  Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-
-    return Scaffold(
-      backgroundColor: background,
-      drawer: const AppDrawer(),
-
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: textDark),
-        title: Text(
-          'User Management',
-          style: GoogleFonts.poppins(
-            color: textDark,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: _loadUsers,
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Refresh users',
-          ),
-          const SizedBox(width: 8),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFE8EFEA), height: 1),
-        ),
+  // DESKTOP TOOLBAR
+  Widget _buildDesktopToolbar() {
+    return Container(
+      height: 68,
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE8EFEA))),
       ),
-
-      body: RefreshIndicator(
-        onRefresh: _loadUsers,
-        color: primary,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.symmetric(
-            horizontal: screenWidth > 600 ? 28 : 18,
-            vertical: 22,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1050),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'User Management',
-                    style: GoogleFonts.poppins(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: textDark,
-                    ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: _desktopContentOffset, right: 28),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1050),
+            child: Row(
+              children: [
+                Text(
+                  'User Management',
+                  style: GoogleFonts.poppins(
+                    color: textDark,
+                    fontSize: 27,
+                    fontWeight: FontWeight.w900,
                   ),
-                  const SizedBox(height: 5),
-                  Text(
-                    'Manage student, registrar, and administrator accounts.',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-
-                  const SizedBox(height: 22),
-
-                  // SUMMARY CARDS
-                  _buildSummaryCards(),
-
-                  const SizedBox(height: 26),
-
-                  // USER DIRECTORY
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.all(screenWidth > 600 ? 20 : 14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: const Color(0xFFE8EFEA)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: primary.withValues(alpha: 0.035),
-                          blurRadius: 25,
-                          offset: const Offset(0, 10),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _sectionTitle(
-                          'Registered Users',
-                          'View and manage system accounts',
-                          Icons.manage_accounts_outlined,
-                        ),
-
-                        const SizedBox(height: 22),
-
-                        _buildSearchBar(),
-
-                        const SizedBox(height: 16),
-
-                        _buildRoleFilters(),
-
-                        const SizedBox(height: 20),
-
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'User Directory',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: textDark,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${_filtered.length} users',
-                              style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                color: Colors.grey.shade500,
-                              ),
-                            ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 12),
-
-                        _buildUserList(),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 30),
-
-                  Center(
-                    child: Text(
-                      'SmartSchool • Medina Ipil College',
-                      style: GoogleFonts.poppins(
-                        fontSize: 10,
-                        color: Colors.grey.shade500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                const Spacer(),
+                IconButton(
+                  onPressed: _loadUsers,
+                  icon: const Icon(Icons.refresh_rounded, color: textDark),
+                  tooltip: 'Refresh users',
+                ),
+              ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  // MAIN SCREEN
+  @override
+  Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth >= 900;
+
+    final pageBody = RefreshIndicator(
+      onRefresh: _loadUsers,
+      color: primary,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(
+          left: isDesktop
+              ? _desktopContentOffset
+              : screenWidth > 600
+              ? 28
+              : 18,
+          right: screenWidth > 600 ? 28 : 18,
+          top: 22,
+          bottom: 22,
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1050),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 5),
+
+                const SizedBox(height: 22),
+
+                _buildSummaryCards(),
+
+                const SizedBox(height: 26),
+
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(screenWidth > 600 ? 20 : 14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFFE8EFEA)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: primary.withValues(alpha: 0.035),
+                        blurRadius: 25,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle(
+                        'Registered Users',
+                        'View and manage system accounts',
+                        Icons.manage_accounts_outlined,
+                      ),
+
+                      const SizedBox(height: 22),
+
+                      _buildSearchBar(),
+
+                      const SizedBox(height: 16),
+
+                      _buildRoleFilters(),
+
+                      const SizedBox(height: 20),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'User Directory',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: textDark,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            '${_filtered.length} users',
+                            style: GoogleFonts.poppins(
+                              fontSize: 10,
+                              color: Colors.grey.shade500,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      _buildUserList(),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 30),
+
+                Center(
+                  child: Text(
+                    'SmartSchool • Medina Ipil College',
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      color: Colors.grey.shade500,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 70),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: background,
+
+      // MOBILE DRAWER
+      drawer: isDesktop ? null : const AppDrawer(),
+
+      // MOBILE APP BAR
+      appBar: isDesktop
+          ? null
+          : AppBar(
+              backgroundColor: Colors.white,
+              surfaceTintColor: Colors.white,
+              elevation: 0,
+              iconTheme: const IconThemeData(color: textDark),
+              title: Text(
+                'User Management',
+                style: GoogleFonts.poppins(
+                  color: textDark,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              actions: [
+                IconButton(
+                  onPressed: _loadUsers,
+                  icon: const Icon(Icons.refresh_rounded),
+                  tooltip: 'Refresh users',
+                ),
+                const SizedBox(width: 8),
+              ],
+              bottom: const PreferredSize(
+                preferredSize: Size.fromHeight(1),
+                child: Divider(height: 1, color: Color(0xFFE8EFEA)),
+              ),
+            ),
+
+      // DESKTOP SIDEBAR AND PAGE CONTENT
+      body: isDesktop
+          ? SafeArea(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Column(
+                      children: [
+                        _buildDesktopToolbar(),
+                        Expanded(child: pageBody),
+                      ],
+                    ),
+                  ),
+
+                  // HOVER SIDEBAR
+                  const Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: AppDrawer(sidebarMode: true),
+                  ),
+                ],
+              ),
+            )
+          : pageBody,
     );
   }
 }
