@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../models/student_model.dart';
 import '../../services/chatbot_service.dart';
@@ -17,24 +19,35 @@ class ChatbotScreen extends StatefulWidget {
 
 class _ChatbotScreenState extends State<ChatbotScreen> {
   final TextEditingController _messageController = TextEditingController();
+
   final List<Map<String, String>> _messages = [];
+
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
+
     _messages.add({
       'role': 'assistant',
       'content': 'Hello! I\'m SmartSchool Assistant. How can I help you today?',
     });
   }
 
+  @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
+
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (text.isEmpty) return;
+
+    if (text.isEmpty || _isLoading) return;
 
     setState(() {
       _messages.add({'role': 'user', 'content': text});
+
       _messageController.clear();
       _isLoading = true;
     });
@@ -42,6 +55,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     try {
       final authProvider = context.read<AuthProvider>();
       final verified = authProvider.verifiedStudent;
+
       Student? student;
 
       if (verified != null) {
@@ -61,18 +75,25 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       }
 
       final chatbotService = ChatbotService();
+
       final response = await chatbotService.generateResponse(text, student);
+
+      if (!mounted) return;
 
       setState(() {
         _messages.add({'role': 'assistant', 'content': response});
+
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
+
       setState(() {
         _messages.add({
           'role': 'assistant',
           'content': 'Sorry, I encountered an error. Please try again.',
         });
+
         _isLoading = false;
       });
     }
@@ -83,8 +104,16 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
+
       appBar: AppBar(
-        title: const Text('SmartSchool Chatbot'),
+        title: Text(
+          'SmartSchool Chatbot',
+          style: GoogleFonts.poppins(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
+          ),
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
@@ -92,7 +121,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
           onPressed: () => context.go(AppRoutes.studentDashboard),
         ),
       ),
+
       drawer: const AppDrawer(),
+
       body: BlurredBackground(
         child: SafeArea(
           child: Column(
@@ -104,6 +135,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   itemBuilder: (context, index) {
                     final msg = _messages[index];
                     final isUser = msg['role'] == 'user';
+
                     return Align(
                       alignment: isUser
                           ? Alignment.centerRight
@@ -120,9 +152,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         decoration: BoxDecoration(
                           color: isUser
                               ? const Color(0xFF1B5E20)
-                              : Colors.white.withOpacity(
-                                  0.9,
-                                ), // Glass effect for bot
+                              : Colors.white.withOpacity(0.9),
                           borderRadius: BorderRadius.circular(20).copyWith(
                             bottomRight: isUser
                                 ? const Radius.circular(4)
@@ -141,9 +171,11 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         ),
                         child: Text(
                           msg['content']!,
-                          style: TextStyle(
+                          style: GoogleFonts.poppins(
                             color: isUser ? Colors.white : Colors.black87,
-                            fontSize: 15,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w400,
+                            height: 1.6,
                           ),
                         ),
                       ),
@@ -151,15 +183,20 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                   },
                 ),
               ),
+
               if (_isLoading)
-                const Padding(
-                  padding: EdgeInsets.all(8.0),
-                  child: CircularProgressIndicator(color: Colors.white),
+                Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2.5,
+                  ),
                 ),
+
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.9), // Transparent input bar
+                  color: Colors.white.withOpacity(0.9),
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(20),
                   ),
@@ -169,8 +206,16 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                     Expanded(
                       child: TextField(
                         controller: _messageController,
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          color: Colors.black87,
+                        ),
                         decoration: InputDecoration(
                           hintText: 'Type your question...',
+                          hintStyle: GoogleFonts.poppins(
+                            fontSize: 13,
+                            color: Colors.grey[600],
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(30),
                             borderSide: BorderSide.none,
@@ -179,15 +224,16 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                           fillColor: Colors.grey[100],
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 8,
+                            vertical: 12,
                           ),
                         ),
                         onSubmitted: (_) => _sendMessage(),
                       ),
                     ),
+
                     IconButton(
                       icon: const Icon(Icons.send, color: Color(0xFF1B5E20)),
-                      onPressed: _sendMessage,
+                      onPressed: _isLoading ? null : _sendMessage,
                     ),
                   ],
                 ),
