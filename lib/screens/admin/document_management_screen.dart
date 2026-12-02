@@ -23,6 +23,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
   static const Color darkText = Color(0xFF24382D);
   static const Color mutedText = Color(0xFF78877E);
   static const Color borderColor = Color(0xFFE8EEE9);
+
   static const int pageSize = 15;
 
   List<DocumentType> _documents = [];
@@ -31,7 +32,8 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
   String _selectedFilter = 'All';
   int _currentPage = 0;
 
-  int get _activeCount => _documents.where((d) => d.isActive).length;
+  int get _activeCount =>
+      _documents.where((document) => document.isActive).length;
 
   int get _inactiveCount => _documents.length - _activeCount;
 
@@ -56,7 +58,6 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
 
   List<DocumentType> get _currentPageDocuments {
     final documents = _filteredDocuments;
-
     final start = _currentPage * pageSize;
 
     if (start >= documents.length) return [];
@@ -911,16 +912,18 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
   // --------------------------------------------------
 
   Widget _buildPageHeader() {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 600;
+
+        if (compact) {
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'Document Management',
                 style: GoogleFonts.poppins(
-                  fontSize: 21,
+                  fontSize: 20,
                   fontWeight: FontWeight.w700,
                   color: darkText,
                 ),
@@ -928,33 +931,85 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
               const SizedBox(height: 3),
               Text(
                 'Manage academic documents, prices, and requirements.',
-                style: GoogleFonts.poppins(fontSize: 12, color: mutedText),
+                style: GoogleFonts.poppins(fontSize: 11, color: mutedText),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => _showDocumentForm(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(
+                    'Add Document',
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                ),
               ),
             ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        ElevatedButton.icon(
-          onPressed: () => _showDocumentForm(),
-          icon: const Icon(Icons.add, size: 18),
-          label: Text(
-            'Add Document',
-            style: GoogleFonts.poppins(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+          );
+        }
+
+        return Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Document Management',
+                    style: GoogleFonts.poppins(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: darkText,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Manage academic documents, prices, and requirements.',
+                    style: GoogleFonts.poppins(fontSize: 12, color: mutedText),
+                  ),
+                ],
+              ),
             ),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: primary,
-            foregroundColor: Colors.white,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(9),
+            const SizedBox(width: 12),
+            ElevatedButton.icon(
+              onPressed: () => _showDocumentForm(),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(
+                'Add Document',
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 13,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
+                ),
+              ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -1045,155 +1100,233 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
   // --------------------------------------------------
 
   Widget _buildContent({required bool desktop}) {
-    return Padding(
-      padding: EdgeInsets.all(desktop ? 24 : 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildPageHeader(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontalPadding = desktop ? 24.0 : 14.0;
+        final verticalPadding = desktop ? 20.0 : 14.0;
 
-          const SizedBox(height: 20),
+        final availableHeight = constraints.maxHeight - (verticalPadding * 2);
 
-          Row(
-            children: [
-              _summaryCard(
-                'Total Documents',
-                _documents.length,
-                Icons.description_outlined,
-                primary,
-              ),
-              const SizedBox(width: 14),
-              _summaryCard(
-                'Active Documents',
-                _activeCount,
-                Icons.check_circle_outline,
-                secondary,
-              ),
-              const SizedBox(width: 14),
-              _summaryCard(
-                'Inactive Documents',
-                _inactiveCount,
-                Icons.pause_circle_outline,
-                Colors.orange.shade700,
-              ),
-            ],
+        return SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: horizontalPadding,
+            vertical: verticalPadding,
           ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1500),
+              child: SizedBox(
+                height: availableHeight > 0 ? availableHeight : 0,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildPageHeader(),
 
-          const SizedBox(height: 20),
+                    const SizedBox(height: 18),
 
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: borderColor),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Available Documents',
-                            style: GoogleFonts.poppins(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: darkText,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${_filteredDocuments.length} records',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11,
-                            color: mutedText,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          tooltip: 'Refresh documents',
-                          visualDensity: VisualDensity.compact,
-                          onPressed: _loadDocuments,
-                          icon: const Icon(
-                            Icons.refresh_rounded,
-                            size: 19,
-                            color: primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                    LayoutBuilder(
+                      builder: (context, summaryConstraints) {
+                        final compact = summaryConstraints.maxWidth < 650;
 
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-                    child: desktop
-                        ? Row(
+                        if (compact) {
+                          return Column(
                             children: [
-                              Expanded(child: _buildSearchField()),
-                              const SizedBox(width: 14),
-                              _buildFilters(),
-                            ],
-                          )
-                        : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _buildSearchField(),
+                              Row(
+                                children: [
+                                  _summaryCard(
+                                    'Total Documents',
+                                    _documents.length,
+                                    Icons.description_outlined,
+                                    primary,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  _summaryCard(
+                                    'Active Documents',
+                                    _activeCount,
+                                    Icons.check_circle_outline,
+                                    secondary,
+                                  ),
+                                ],
+                              ),
                               const SizedBox(height: 10),
-                              _buildFilters(),
+                              Row(
+                                children: [
+                                  _summaryCard(
+                                    'Inactive Documents',
+                                    _inactiveCount,
+                                    Icons.pause_circle_outline,
+                                    Colors.orange.shade700,
+                                  ),
+                                  const Expanded(child: SizedBox()),
+                                ],
+                              ),
                             ],
-                          ),
-                  ),
+                          );
+                        }
 
-                  const Divider(height: 1, color: borderColor),
+                        return Row(
+                          children: [
+                            _summaryCard(
+                              'Total Documents',
+                              _documents.length,
+                              Icons.description_outlined,
+                              primary,
+                            ),
+                            const SizedBox(width: 12),
+                            _summaryCard(
+                              'Active Documents',
+                              _activeCount,
+                              Icons.check_circle_outline,
+                              secondary,
+                            ),
+                            const SizedBox(width: 12),
+                            _summaryCard(
+                              'Inactive Documents',
+                              _inactiveCount,
+                              Icons.pause_circle_outline,
+                              Colors.orange.shade700,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
 
-                  Expanded(child: _buildDocumentTable()),
+                    const SizedBox(height: 18),
 
-                  _buildPagination(),
-                ],
+                    Expanded(
+                      child: Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                18,
+                                14,
+                                18,
+                                10,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'Available Documents',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: darkText,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${_filteredDocuments.length} records',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      color: mutedText,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton(
+                                    tooltip: 'Refresh documents',
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: _loadDocuments,
+                                    icon: const Icon(
+                                      Icons.refresh_rounded,
+                                      size: 19,
+                                      color: primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                              child: desktop
+                                  ? Row(
+                                      children: [
+                                        Expanded(child: _buildSearchField()),
+                                        const SizedBox(width: 14),
+                                        _buildFilters(),
+                                      ],
+                                    )
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        _buildSearchField(),
+                                        const SizedBox(height: 10),
+                                        _buildFilters(),
+                                      ],
+                                    ),
+                            ),
+
+                            const Divider(height: 1, color: borderColor),
+
+                            Expanded(child: _buildDocumentTable()),
+
+                            _buildPagination(),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   // --------------------------------------------------
-  // TOP TOOLBAR
+  // DESKTOP TOP TOOLBAR
   // --------------------------------------------------
 
   Widget _buildToolbar() {
-    return Container(
-      height: 56,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: borderColor)),
-      ),
-      child: Row(
-        children: [
-          const Spacer(),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loadDocuments,
-            icon: const Icon(Icons.refresh_rounded, color: primary, size: 19),
-          ),
-          const SizedBox(width: 10),
-          const Icon(
-            Icons.admin_panel_settings_outlined,
-            color: primary,
-            size: 18,
-          ),
-          const SizedBox(width: 7),
-          Text(
-            'Administrator',
-            style: GoogleFonts.poppins(fontSize: 11, color: darkText),
-          ),
-        ],
+    return SafeArea(
+      bottom: false,
+      child: Container(
+        width: double.infinity,
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(bottom: BorderSide(color: borderColor)),
+        ),
+        child: Row(
+          children: [
+            const Spacer(),
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: _loadDocuments,
+              icon: const Icon(Icons.refresh_rounded, color: primary, size: 20),
+            ),
+            const SizedBox(width: 10),
+            const Icon(
+              Icons.admin_panel_settings_outlined,
+              color: primary,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Administrator',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                color: darkText,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1241,36 +1374,36 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
             child: SafeArea(child: AppDrawer()),
           ),
           appBar: AppBar(
+            toolbarHeight: 72,
+            automaticallyImplyLeading: true,
             backgroundColor: Colors.white,
             elevation: 0,
+            scrolledUnderElevation: 0,
             surfaceTintColor: Colors.white,
             iconTheme: const IconThemeData(color: primary),
+            titleSpacing: 8,
             title: Text(
               'Document Management',
+              maxLines: 2,
+              softWrap: true,
+              overflow: TextOverflow.visible,
               style: GoogleFonts.poppins(
                 fontSize: 14,
+                height: 1.25,
                 fontWeight: FontWeight.w600,
                 color: darkText,
               ),
             ),
             actions: [
               IconButton(
+                tooltip: 'Refresh documents',
                 onPressed: _loadDocuments,
-                icon: const Icon(Icons.refresh, color: primary),
+                icon: const Icon(Icons.refresh_rounded, color: primary),
               ),
+              const SizedBox(width: 4),
             ],
           ),
-          body: LayoutBuilder(
-            builder: (context, mobileConstraints) {
-              return SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: SizedBox(
-                  height: mobileConstraints.maxHeight - 14,
-                  child: _buildContent(desktop: false),
-                ),
-              );
-            },
-          ),
+          body: SafeArea(top: false, child: _buildContent(desktop: false)),
         );
       },
     );

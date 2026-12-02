@@ -13,6 +13,13 @@ class DocumentRequest {
   final String status;
   final String paymentStatus;
   final String? paymentReference;
+
+  // Payment receipt information
+  final String? paymentMethod;
+  final String? paymentReceiptPath;
+  final String? paymentReceiptName;
+  final DateTime? paymentSubmittedAt;
+
   final String? processedBy;
   final DateTime? processedAt;
   final DateTime? releasedAt;
@@ -46,6 +53,10 @@ class DocumentRequest {
     required this.status,
     required this.paymentStatus,
     this.paymentReference,
+    this.paymentMethod,
+    this.paymentReceiptPath,
+    this.paymentReceiptName,
+    this.paymentSubmittedAt,
     this.processedBy,
     this.processedAt,
     this.releasedAt,
@@ -65,7 +76,6 @@ class DocumentRequest {
 
   static DateTime? _parseDate(dynamic value) {
     if (value == null) return null;
-
     return DateTime.tryParse(value.toString());
   }
 
@@ -96,6 +106,12 @@ class DocumentRequest {
       status: json['status']?.toString() ?? 'Pending',
       paymentStatus: json['payment_status']?.toString() ?? 'Unpaid',
       paymentReference: json['payment_reference']?.toString(),
+
+      paymentMethod: json['payment_method']?.toString(),
+      paymentReceiptPath: json['payment_receipt_path']?.toString(),
+      paymentReceiptName: json['payment_receipt_name']?.toString(),
+      paymentSubmittedAt: _parseDate(json['payment_submitted_at']),
+
       processedBy: json['processed_by']?.toString(),
       processedAt: _parseDate(json['processed_at']),
       releasedAt: _parseDate(json['released_at']),
@@ -131,6 +147,12 @@ class DocumentRequest {
       'status': status,
       'payment_status': paymentStatus,
       'payment_reference': paymentReference,
+
+      'payment_method': paymentMethod,
+      'payment_receipt_path': paymentReceiptPath,
+      'payment_receipt_name': paymentReceiptName,
+      'payment_submitted_at': paymentSubmittedAt?.toIso8601String(),
+
       'requirements_passed': requirementsPassed,
       'requirements_submitted_at': requirementsSubmittedAt?.toIso8601String(),
       'requirement_files': requirementFiles,
@@ -150,6 +172,12 @@ class DocumentRequest {
       releasedFilePath != null && releasedFilePath!.isNotEmpty;
 
   bool get hasRequirements => requirementFiles.isNotEmpty;
+
+  bool get hasPaymentReceipt =>
+      paymentReceiptPath != null && paymentReceiptPath!.isNotEmpty;
+
+  bool get isPaymentPending =>
+      paymentStatus.toLowerCase() == 'pending verification';
 
   int get requirementCount => requirementFiles.length;
 }
