@@ -50,70 +50,60 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _isVerifying = true);
 
     final supabase = Supabase.instance.client;
+
     final studentId = _studentIdController.text.trim();
+    final fullName = _fullNameController.text.trim();
+    final personalEmail = _emailController.text.trim().toLowerCase();
 
     try {
-      // 1. Verify student ID using the secure database function.
+      // 1. Verify Student ID, full name, and personal email
+      // against the Registrar's saved student record.
       final response = await supabase.rpc(
-        'verify_student_id',
-        params: {'p_student_id': studentId},
+        'verify_student_registration',
+        params: {
+          'p_student_id': studentId,
+          'p_full_name': fullName,
+          'p_personal_email': personalEmail,
+        },
       );
 
-      if (response is! List || response.isEmpty) {
-        throw Exception('Student ID not found. Please contact the Registrar.');
-      }
-
-      final first = response.first;
-
-      if (first is! Map) {
+      if (response is! Map) {
         throw Exception('Invalid student verification response.');
       }
 
-      final student = Map<String, dynamic>.from(first);
+      final student = Map<String, dynamic>.from(response);
 
-      // 2. Compare the entered name with the registrar record.
-      final enteredName = _fullNameController.text.trim().toLowerCase();
-
-      final registeredName = (student['full_name'] ?? '')
-          .toString()
-          .trim()
-          .toLowerCase();
-
-      if (registeredName.isEmpty) {
+      if (student['success'] != true) {
         throw Exception(
-          'Student record has no registered name. '
+          'Student information could not be verified. '
           'Please contact the Registrar.',
         );
       }
 
-      final enteredParts = enteredName.split(RegExp(r'\s+'));
-      final registeredParts = registeredName.split(RegExp(r'\s+'));
+      final generatedEmail = (student['generated_email'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
 
-      if (enteredParts.length < 2 || registeredParts.length < 2) {
-        throw Exception('Please enter your complete registered name.');
-      }
-
-      final firstNameMatches = enteredParts.first == registeredParts.first;
-
-      final lastNameMatches = enteredParts.last == registeredParts.last;
-
-      if (!firstNameMatches || !lastNameMatches) {
+      if (generatedEmail.isEmpty) {
         throw Exception(
-          'Your name does not match the student record. '
-          'Please contact the Registrar if your record needs correction.',
+          'Your Medina student email has not been generated yet. '
+          'Please contact the Registrar.',
         );
       }
 
-      // 3. Create the student account.
+      // 2. Create the account using the student's REAL personal email.
+      // The generated Medina email is their student identity, not
+      // necessarily an actual email mailbox.
       if (!mounted) return;
 
       final authProvider = context.read<AuthProvider>();
 
       await authProvider.signUp(
         studentId: studentId,
-        email: _emailController.text.trim(),
+        email: personalEmail,
         password: _passwordController.text,
-        fullName: _fullNameController.text.trim(),
+        fullName: fullName,
         role: 'student',
       );
 
@@ -123,7 +113,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       if (!mounted) return;
 
-      // 4. Handle email confirmation.
+      // 3. Show the generated Medina email after registration.
       if (authProvider.session == null) {
         await showDialog<void>(
           context: context,
@@ -138,17 +128,60 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Verify Your Email',
-                    style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+                    'Registration Successful',
+                    style: GoogleFonts.poppins(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 17,
+                    ),
                   ),
                 ),
               ],
             ),
-            content: Text(
-              'Your account has been created successfully. '
-              'Please check your email for the verification link '
-              'before signing in.',
-              style: GoogleFonts.poppins(fontSize: 13),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your student account has been created.',
+                  style: GoogleFonts.poppins(fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Your Medina Student Email:',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEAF5EE),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _brandGreen.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: SelectableText(
+                    generatedEmail,
+                    style: GoogleFonts.poppins(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: _brandGreenDark,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'A verification link has been sent to your personal email: '
+                  '$personalEmail\n\n'
+                  'Please verify that email before signing in.',
+                  style: GoogleFonts.poppins(fontSize: 12),
+                ),
+              ],
             ),
             actions: [
               TextButton(
@@ -157,7 +190,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   context.go(AppRoutes.login);
                 },
                 child: Text(
-                  'Okay, I understand',
+                  'Continue to Login',
                   style: GoogleFonts.poppins(
                     fontWeight: FontWeight.bold,
                     color: _brandGreen,
@@ -168,15 +201,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         );
       } else {
-        // Registration completed with an active session.
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Registration successful!',
-              style: GoogleFonts.poppins(),
+              'Registration successful! Your Medina email is $generatedEmail',
+              style: GoogleFonts.poppins(fontSize: 12),
             ),
             backgroundColor: _brandGreen,
             behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 5),
           ),
         );
 
@@ -195,13 +228,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } on PostgrestException catch (e) {
       if (!mounted) return;
 
-      debugPrint('STUDENT VERIFICATION ERROR: ${e.message}');
+      debugPrint('STUDENT REGISTRATION VERIFICATION ERROR: ${e.message}');
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Unable to verify your student record. '
-            'Please try again or contact the Registrar.',
+            'Please check your information or contact the Registrar.',
             style: GoogleFonts.poppins(),
           ),
           backgroundColor: Colors.redAccent,
@@ -368,22 +401,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                       const SizedBox(height: 16),
 
-                      // EMAIL
+                      // PERSONAL EMAIL
                       _buildTextField(
                         controller: _emailController,
-                        label: 'Email Address',
+                        label: 'Personal Email Address',
                         hint: 'e.g., student@gmail.com',
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
                         helperText:
-                            'Use a real email. Fake emails cannot be recovered.',
+                            'Use the same personal email recorded by the Registrar. '
+                            'Your verification link will be sent here.',
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) {
-                            return 'Enter your email';
+                            return 'Enter your personal email';
                           }
 
                           if (!RegExp(
-                            r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
+                            r'^[\w.-]+@([\w-]+\.)+[\w-]{2,}$',
                           ).hasMatch(v.trim())) {
                             return 'Enter a valid email address';
                           }
@@ -567,7 +601,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         labelText: label,
         hintText: hint,
         helperText: helperText,
-        helperMaxLines: 2,
+        helperMaxLines: 3,
         helperStyle: GoogleFonts.poppins(
           fontSize: 11,
           color: Colors.orange.shade800,

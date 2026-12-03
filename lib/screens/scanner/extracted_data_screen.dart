@@ -21,23 +21,45 @@ class ExtractedDataScreen extends StatefulWidget {
 class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
   late ParsedStudentData _parsedData;
   late File _imageFile;
+  late Map<String, TextEditingController> _controllers;
 
   bool _isLoading = true;
   bool _isSaving = false;
   String? _saveError;
 
-  final TextEditingController _studentIdController = TextEditingController();
-  final TextEditingController _firstNameController = TextEditingController();
-  final TextEditingController _lastNameController = TextEditingController();
-  final TextEditingController _fullNameController = TextEditingController();
-  final TextEditingController _personalEmailController =
-      TextEditingController();
-  final TextEditingController _courseController = TextEditingController();
-  final TextEditingController _yearLevelController = TextEditingController();
-  final TextEditingController _semesterController = TextEditingController();
-  final TextEditingController _schoolYearController = TextEditingController();
-
   static const _brandGreen = Color(0xFF2E7D32);
+
+  static const Map<String, String> _fieldLabels = {
+    'student_id': 'Student ID',
+    'full_name': 'Full Name',
+    'course': 'Course',
+    'year_level': 'Year Level',
+    'semester': 'Semester',
+    'school_year': 'School Year',
+    'first_name': 'First Name',
+    'middle_name': 'Middle Name',
+    'last_name': 'Last Name',
+    'date_of_birth': 'Date of Birth',
+    'sex': 'Sex',
+    'civil_status': 'Civil Status',
+    'religion': 'Religion',
+    'place_of_birth': 'Place of Birth',
+    'contact_number': 'Contact Number',
+    'email': 'Personal Email',
+    'spouse_name': 'Husband/Wife Name',
+    'date_enrolled': 'Date Enrolled',
+    'financier_name': 'Person Financing Student',
+    'financier_contact': 'Financier Contact Number',
+    'elementary_school': 'Elementary School',
+    'elementary_address': 'Elementary School Address',
+    'elementary_year': 'Elementary Year Graduated',
+    'junior_high_school': 'Junior High School',
+    'junior_high_address': 'Junior High School Address',
+    'junior_high_year': 'Junior High Year Graduated',
+    'senior_high_school': 'Senior High School',
+    'senior_high_address': 'Senior High School Address',
+    'senior_high_year': 'Senior High Year Graduated',
+  };
 
   @override
   void initState() {
@@ -46,10 +68,9 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
   }
 
   void _initializeData() {
-    final imageFile = widget.data?['imageFile'] as File?;
-    final rawText = widget.data?['extractedText'] as String? ?? '';
+    _imageFile = widget.data?['imageFile'] as File? ?? File('');
 
-    _imageFile = imageFile ?? File('');
+    final rawText = widget.data?['extractedText'] as String? ?? '';
 
     if (rawText.isEmpty) {
       _parsedData = const ParsedStudentData(
@@ -64,48 +85,83 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
       _parsedData = EnrollmentParserService.parse(rawText);
     }
 
-    _studentIdController.text = _parsedData.studentId;
-    _firstNameController.text = _parsedData.firstName;
-    _lastNameController.text = _parsedData.lastName;
-    _fullNameController.text = _parsedData.fullName;
-    _personalEmailController.text = _parsedData.email;
-    _courseController.text = _parsedData.course;
-    _yearLevelController.text = _parsedData.yearLevel;
-    _semesterController.text = _parsedData.semester;
-    _schoolYearController.text = _parsedData.schoolYear;
+    _controllers = {
+      'student_id': TextEditingController(text: _parsedData.studentId),
+      'full_name': TextEditingController(text: _parsedData.fullName),
+      'course': TextEditingController(text: _parsedData.course),
+      'year_level': TextEditingController(text: _parsedData.yearLevel),
+      'semester': TextEditingController(text: _parsedData.semester),
+      'school_year': TextEditingController(text: _parsedData.schoolYear),
+      'first_name': TextEditingController(text: _parsedData.firstName),
+      'middle_name': TextEditingController(text: _parsedData.middleName),
+      'last_name': TextEditingController(text: _parsedData.lastName),
+      'date_of_birth': TextEditingController(text: _parsedData.dateOfBirth),
+      'sex': TextEditingController(text: _parsedData.sex),
+      'civil_status': TextEditingController(text: _parsedData.civilStatus),
+      'religion': TextEditingController(text: _parsedData.religion),
+      'place_of_birth': TextEditingController(text: _parsedData.placeOfBirth),
+      'contact_number': TextEditingController(text: _parsedData.contactNumber),
+      'email': TextEditingController(text: _parsedData.email),
+      'spouse_name': TextEditingController(text: _parsedData.spouseName),
+      'date_enrolled': TextEditingController(text: _parsedData.dateEnrolled),
+      'financier_name': TextEditingController(text: _parsedData.financierName),
+      'financier_contact': TextEditingController(
+        text: _parsedData.financierContact,
+      ),
+      'elementary_school': TextEditingController(
+        text: _parsedData.elementarySchool,
+      ),
+      'elementary_address': TextEditingController(
+        text: _parsedData.elementaryAddress,
+      ),
+      'elementary_year': TextEditingController(
+        text: _parsedData.elementaryYear,
+      ),
+      'junior_high_school': TextEditingController(
+        text: _parsedData.juniorHighSchool,
+      ),
+      'junior_high_address': TextEditingController(
+        text: _parsedData.juniorHighAddress,
+      ),
+      'junior_high_year': TextEditingController(
+        text: _parsedData.juniorHighYear,
+      ),
+      'senior_high_school': TextEditingController(
+        text: _parsedData.seniorHighSchool,
+      ),
+      'senior_high_address': TextEditingController(
+        text: _parsedData.seniorHighAddress,
+      ),
+      'senior_high_year': TextEditingController(
+        text: _parsedData.seniorHighYear,
+      ),
+    };
 
-    setState(() => _isLoading = false);
+    _isLoading = false;
   }
+
+  TextEditingController _c(String key) => _controllers[key]!;
 
   @override
   void dispose() {
-    _studentIdController.dispose();
-    _firstNameController.dispose();
-    _lastNameController.dispose();
-    _fullNameController.dispose();
-    _personalEmailController.dispose();
-    _courseController.dispose();
-    _yearLevelController.dispose();
-    _semesterController.dispose();
-    _schoolYearController.dispose();
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
   String get _generatedEmailPreview {
-    final firstName = _firstNameController.text.trim().toLowerCase().replaceAll(
-      RegExp(r'[^a-z0-9]'),
-      '',
-    );
+    final firstName = _c(
+      'first_name',
+    ).text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
-    final lastName = _lastNameController.text.trim().toLowerCase().replaceAll(
-      RegExp(r'[^a-z0-9]'),
-      '',
-    );
+    final lastName = _c(
+      'last_name',
+    ).text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
-    final studentId = _studentIdController.text.trim().toLowerCase().replaceAll(
-      RegExp(r'[^a-z0-9]'),
-      '',
-    );
+    final studentId = _c(
+      'student_id',
+    ).text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
     if (firstName.isEmpty || lastName.isEmpty || studentId.isEmpty) {
       return 'Complete first name, last name, and student ID';
@@ -116,15 +172,35 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
 
   void _updateData() {
     _parsedData = _parsedData.copyWith(
-      studentId: _studentIdController.text.trim(),
-      firstName: _firstNameController.text.trim(),
-      lastName: _lastNameController.text.trim(),
-      fullName: _fullNameController.text.trim(),
-      email: _personalEmailController.text.trim(),
-      course: _courseController.text.trim(),
-      yearLevel: _yearLevelController.text.trim(),
-      semester: _semesterController.text.trim(),
-      schoolYear: _schoolYearController.text.trim(),
+      studentId: _c('student_id').text.trim(),
+      fullName: _c('full_name').text.trim(),
+      course: _c('course').text.trim(),
+      yearLevel: _c('year_level').text.trim(),
+      semester: _c('semester').text.trim(),
+      schoolYear: _c('school_year').text.trim(),
+      firstName: _c('first_name').text.trim(),
+      middleName: _c('middle_name').text.trim(),
+      lastName: _c('last_name').text.trim(),
+      dateOfBirth: _c('date_of_birth').text.trim(),
+      sex: _c('sex').text.trim(),
+      civilStatus: _c('civil_status').text.trim(),
+      religion: _c('religion').text.trim(),
+      placeOfBirth: _c('place_of_birth').text.trim(),
+      contactNumber: _c('contact_number').text.trim(),
+      email: _c('email').text.trim(),
+      spouseName: _c('spouse_name').text.trim(),
+      dateEnrolled: _c('date_enrolled').text.trim(),
+      financierName: _c('financier_name').text.trim(),
+      financierContact: _c('financier_contact').text.trim(),
+      elementarySchool: _c('elementary_school').text.trim(),
+      elementaryAddress: _c('elementary_address').text.trim(),
+      elementaryYear: _c('elementary_year').text.trim(),
+      juniorHighSchool: _c('junior_high_school').text.trim(),
+      juniorHighAddress: _c('junior_high_address').text.trim(),
+      juniorHighYear: _c('junior_high_year').text.trim(),
+      seniorHighSchool: _c('senior_high_school').text.trim(),
+      seniorHighAddress: _c('senior_high_address').text.trim(),
+      seniorHighYear: _c('senior_high_year').text.trim(),
     );
   }
 
@@ -134,28 +210,35 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
     ).hasMatch(email);
   }
 
+  bool _validateRequiredFields() {
+    const requiredFields = [
+      'student_id',
+      'full_name',
+      'first_name',
+      'last_name',
+      'course',
+      'year_level',
+      'semester',
+      'school_year',
+      'email',
+    ];
+
+    for (final key in requiredFields) {
+      if (_c(key).text.trim().isEmpty) {
+        return false;
+      }
+    }
+
+    return _isValidEmail(_c('email').text.trim());
+  }
+
   Future<void> _confirmAndSave() async {
     _updateData();
 
-    final personalEmail = _parsedData.email.trim();
-
-    if (_parsedData.studentId.isEmpty ||
-        _parsedData.firstName.isEmpty ||
-        _parsedData.lastName.isEmpty ||
-        _parsedData.fullName.isEmpty ||
-        _parsedData.course.isEmpty ||
-        _parsedData.yearLevel.isEmpty ||
-        _parsedData.semester.isEmpty ||
-        _parsedData.schoolYear.isEmpty) {
+    if (!_validateRequiredFields()) {
       setState(() {
-        _saveError = 'Please complete all required student fields.';
-      });
-      return;
-    }
-
-    if (!_isValidEmail(personalEmail)) {
-      setState(() {
-        _saveError = 'Please enter a valid student personal email address.';
+        _saveError =
+            'Complete all required fields and provide a valid personal email.';
       });
       return;
     }
@@ -168,7 +251,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
     try {
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (_) => AlertDialog(
+        builder: (dialogContext) => AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
           ),
@@ -184,58 +267,56 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
               ),
             ],
           ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Review the information before saving.',
-                  style: TextStyle(fontSize: 12.5),
-                ),
-                const SizedBox(height: 12),
-                _confirmRow('Student ID', _parsedData.studentId),
-                _confirmRow('First Name', _parsedData.firstName),
-                _confirmRow('Last Name', _parsedData.lastName),
-                _confirmRow('Full Name', _parsedData.fullName),
-                _confirmRow('Personal Email', personalEmail),
-                _confirmRow('Course', _parsedData.course),
-                _confirmRow('Year', _parsedData.yearLevel),
-                _confirmRow('Semester', _parsedData.semester),
-                _confirmRow('School Year', _parsedData.schoolYear),
-                const Divider(height: 22),
-                const Text(
-                  'Generated Medina Email',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.black54,
-                    fontWeight: FontWeight.w500,
+          content: SizedBox(
+            width: 450,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Review all information before saving.',
+                    style: TextStyle(fontSize: 12.5),
                   ),
-                ),
-                const SizedBox(height: 5),
-                SelectableText(
-                  _generatedEmailPreview,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: _brandGreen,
-                    fontWeight: FontWeight.w700,
+                  const SizedBox(height: 12),
+                  ..._fieldLabels.entries.map(
+                    (entry) =>
+                        _confirmRow(entry.value, _c(entry.key).text.trim()),
                   ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'The generated address will be sent to the personal email above.',
-                  style: TextStyle(fontSize: 11.5, color: Colors.black54),
-                ),
-              ],
+                  const Divider(height: 22),
+                  const Text(
+                    'Generated Medina Email',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.black54,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  SelectableText(
+                    _generatedEmailPreview,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: _brandGreen,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'The generated address will be sent to the personal email above after notification is connected.',
+                    style: TextStyle(fontSize: 11.5, color: Colors.black54),
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () => Navigator.pop(dialogContext, true),
               style: FilledButton.styleFrom(backgroundColor: _brandGreen),
               child: const Text('Confirm'),
             ),
@@ -245,9 +326,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
 
       if (confirmed != true) return;
 
-      final supabase = Supabase.instance.client;
-
-      final response = await supabase.rpc(
+      final response = await Supabase.instance.client.rpc(
         'save_ocr_student',
         params: {
           'p_student_id': _parsedData.studentId.trim(),
@@ -257,8 +336,28 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
           'p_semester': _parsedData.semester.trim(),
           'p_school_year': _parsedData.schoolYear.trim(),
           'p_first_name': _parsedData.firstName.trim(),
+          'p_middle_name': _parsedData.middleName.trim(),
           'p_last_name': _parsedData.lastName.trim(),
-          'p_personal_email': personalEmail,
+          'p_date_of_birth': _parsedData.dateOfBirth.trim(),
+          'p_sex': _parsedData.sex.trim(),
+          'p_civil_status': _parsedData.civilStatus.trim(),
+          'p_religion': _parsedData.religion.trim(),
+          'p_place_of_birth': _parsedData.placeOfBirth.trim(),
+          'p_contact_number': _parsedData.contactNumber.trim(),
+          'p_personal_email': _parsedData.email.trim(),
+          'p_spouse_name': _parsedData.spouseName.trim(),
+          'p_date_enrolled': _parsedData.dateEnrolled.trim(),
+          'p_financier_name': _parsedData.financierName.trim(),
+          'p_financier_contact': _parsedData.financierContact.trim(),
+          'p_elementary_school': _parsedData.elementarySchool.trim(),
+          'p_elementary_address': _parsedData.elementaryAddress.trim(),
+          'p_elementary_year': _parsedData.elementaryYear.trim(),
+          'p_junior_high_school': _parsedData.juniorHighSchool.trim(),
+          'p_junior_high_address': _parsedData.juniorHighAddress.trim(),
+          'p_junior_high_year': _parsedData.juniorHighYear.trim(),
+          'p_senior_high_school': _parsedData.seniorHighSchool.trim(),
+          'p_senior_high_address': _parsedData.seniorHighAddress.trim(),
+          'p_senior_high_year': _parsedData.seniorHighYear.trim(),
         },
       );
 
@@ -274,12 +373,12 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
         );
       }
 
-      final profileLinked = result['profile_linked'] == true;
       final generatedEmail = result['generated_email']?.toString() ?? '';
+      final profileLinked = result['profile_linked'] == true;
 
       if (generatedEmail.isEmpty) {
         throw Exception(
-          'Student data was saved, but the database did not return a generated email. Please check the student record before trying again.',
+          'Student data was saved, but no generated email was returned. Check the student record before retrying.',
         );
       }
 
@@ -287,7 +386,8 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
 
       await showDialog<void>(
         context: context,
-        builder: (_) => AlertDialog(
+        barrierDismissible: false,
+        builder: (dialogContext) => AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
           ),
@@ -317,7 +417,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Personal email: $personalEmail',
+                'Personal email: ${_parsedData.email}',
                 style: const TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 8),
@@ -329,14 +429,14 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'The email notification will be connected in the next step.',
+                'Email notification has not been connected yet.',
                 style: TextStyle(fontSize: 11.5, color: Colors.black54),
               ),
             ],
           ),
           actions: [
             FilledButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               style: FilledButton.styleFrom(backgroundColor: _brandGreen),
               child: const Text('Continue'),
             ),
@@ -371,11 +471,11 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 100,
+            width: 145,
             child: Text(
               label,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 11.5,
                 color: Colors.black54,
                 fontWeight: FontWeight.w500,
               ),
@@ -384,10 +484,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
           Expanded(
             child: Text(
               value.isEmpty ? '—' : value,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-              ),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -398,23 +495,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return Scaffold(
-        appBar: AppBar(
-          centerTitle: true,
-          title: const Text('Extracted Data'),
-          flexibleSpace: Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF1B5E20), _brandGreen],
-              ),
-            ),
-          ),
-          foregroundColor: Colors.white,
-        ),
-        body: const Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final colors = Theme.of(context).colorScheme;
@@ -457,61 +538,62 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Column(
                     children: [
-                      _buildEditableField(
-                        label: 'Student ID',
-                        icon: Icons.badge_outlined,
-                        controller: _studentIdController,
-                        confident: _parsedData.studentIdConfident,
+                      _buildSection(
+                        'Student Information',
+                        Icons.badge_outlined,
+                        [
+                          'student_id',
+                          'first_name',
+                          'middle_name',
+                          'last_name',
+                          'full_name',
+                        ],
                       ),
-                      _buildEditableField(
-                        label: 'First Name',
-                        icon: Icons.person_outline_rounded,
-                        controller: _firstNameController,
-                        confident: false,
+                      _buildSection(
+                        'Personal Information',
+                        Icons.person_outline_rounded,
+                        [
+                          'date_of_birth',
+                          'sex',
+                          'civil_status',
+                          'religion',
+                          'place_of_birth',
+                          'contact_number',
+                          'email',
+                          'spouse_name',
+                        ],
                       ),
-                      _buildEditableField(
-                        label: 'Last Name',
-                        icon: Icons.person_outline_rounded,
-                        controller: _lastNameController,
-                        confident: false,
+                      _buildGeneratedEmailCard(),
+                      _buildSection(
+                        'Enrollment Information',
+                        Icons.school_outlined,
+                        [
+                          'date_enrolled',
+                          'course',
+                          'year_level',
+                          'semester',
+                          'school_year',
+                        ],
                       ),
-                      _buildEditableField(
-                        label: 'Full Name',
-                        icon: Icons.person_rounded,
-                        controller: _fullNameController,
-                        confident: _parsedData.fullNameConfident,
+                      _buildSection(
+                        'Financing Information',
+                        Icons.account_balance_wallet_outlined,
+                        ['financier_name', 'financier_contact'],
                       ),
-                      _buildEditableField(
-                        label: 'Personal Email',
-                        icon: Icons.email_outlined,
-                        controller: _personalEmailController,
-                        confident: false,
-                        keyboardType: TextInputType.emailAddress,
-                      ),
-                      _buildGeneratedEmailCard(colors),
-                      _buildEditableField(
-                        label: 'Course',
-                        icon: Icons.school_outlined,
-                        controller: _courseController,
-                        confident: _parsedData.courseConfident,
-                      ),
-                      _buildEditableField(
-                        label: 'Year Level',
-                        icon: Icons.layers_outlined,
-                        controller: _yearLevelController,
-                        confident: _parsedData.yearLevelConfident,
-                      ),
-                      _buildEditableField(
-                        label: 'Semester',
-                        icon: Icons.calendar_month_outlined,
-                        controller: _semesterController,
-                        confident: _parsedData.semesterConfident,
-                      ),
-                      _buildEditableField(
-                        label: 'School Year',
-                        icon: Icons.event_outlined,
-                        controller: _schoolYearController,
-                        confident: _parsedData.schoolYearConfident,
+                      _buildSection(
+                        'Educational Background',
+                        Icons.history_edu_outlined,
+                        [
+                          'elementary_school',
+                          'elementary_address',
+                          'elementary_year',
+                          'junior_high_school',
+                          'junior_high_address',
+                          'junior_high_year',
+                          'senior_high_school',
+                          'senior_high_address',
+                          'senior_high_year',
+                        ],
                       ),
                     ],
                   ),
@@ -527,10 +609,47 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
     );
   }
 
-  Widget _buildGeneratedEmailCard(ColorScheme colors) {
+  Widget _buildSection(String title, IconData icon, List<String> fields) {
+    final colors = Theme.of(context).colorScheme;
+
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: _brandGreen, size: 20),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...fields.map((key) => _buildEditableField(key)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGeneratedEmailCard() {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFFE8F5E9),
@@ -567,8 +686,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'This address is generated from the student name and ID. '
-            'The actual notification will be sent to the personal email.',
+            'Generated from the student name and ID. The notification will be sent to the personal email address.',
             style: TextStyle(fontSize: 11, color: Colors.black54),
           ),
         ],
@@ -595,7 +713,8 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
                     width: 72,
                     height: 72,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _imagePlaceholder(colors),
+                    errorBuilder: (context, error, stackTrace) =>
+                        _imagePlaceholder(colors),
                   )
                 : _imagePlaceholder(colors),
           ),
@@ -610,8 +729,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Check and correct the extracted information before saving. '
-                  'Fields marked ⚠️ need extra attention.',
+                  'Check and correct all information before saving. Fields marked Check need extra attention.',
                   style: TextStyle(color: colors.outline, fontSize: 11.5),
                 ),
               ],
@@ -713,22 +831,34 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
     );
   }
 
-  Widget _buildEditableField({
-    required String label,
-    required IconData icon,
-    required TextEditingController controller,
-    required bool confident,
-    TextInputType keyboardType = TextInputType.text,
-  }) {
+  Widget _buildEditableField(String key) {
     final colors = Theme.of(context).colorScheme;
+    final controller = _c(key);
     final isEmpty = controller.text.trim().isEmpty;
+
+    final confident = switch (key) {
+      'student_id' => _parsedData.studentIdConfident,
+      'full_name' => _parsedData.fullNameConfident,
+      'course' => _parsedData.courseConfident,
+      'year_level' => _parsedData.yearLevelConfident,
+      'semester' => _parsedData.semesterConfident,
+      'school_year' => _parsedData.schoolYearConfident,
+      _ => false,
+    };
+
+    final keyboardType = switch (key) {
+      'email' => TextInputType.emailAddress,
+      'contact_number' || 'financier_contact' => TextInputType.phone,
+      'date_of_birth' || 'date_enrolled' => TextInputType.datetime,
+      _ => TextInputType.text,
+    };
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isEmpty ? colors.error.withAlpha(90) : colors.outlineVariant,
         ),
@@ -738,33 +868,25 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
         children: [
           Row(
             children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, size: 15, color: colors.onPrimaryContainer),
-              ),
-              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  label,
+                  _fieldLabels[key]!,
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 13,
+                    fontSize: 12.5,
                   ),
                 ),
               ),
-              if (confident) _confidenceChip(true),
-              if (!confident) _confidenceChip(false),
+              _confidenceChip(confident),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           TextFormField(
             controller: controller,
             keyboardType: keyboardType,
+            textCapitalization: key == 'email'
+                ? TextCapitalization.none
+                : TextCapitalization.words,
             onChanged: (_) {
               setState(() {
                 _saveError = null;
@@ -773,7 +895,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
             style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
             decoration: InputDecoration(
               isDense: true,
-              hintText: 'Enter $label',
+              hintText: 'Enter ${_fieldLabels[key]}',
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
                 vertical: 12,

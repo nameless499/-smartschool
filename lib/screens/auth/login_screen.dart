@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../routes/app_routes.dart';
 
@@ -14,9 +15,9 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController =
-      TextEditingController(); // 👈 Renamed from _idController
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+
   bool _obscurePassword = true;
 
   static const Color _brandGreen = Color(0xFF006633);
@@ -29,18 +30,17 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _submit() async {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    FocusScope.of(context).unfocus(); // Hide keyboard on submit
 
-    final authProvider = context.read<AuthProvider>();
-    await authProvider.signIn(
-      identifier: _emailController.text.trim(), // 👈 Only pass Email
+    FocusScope.of(context).unfocus();
+
+    await context.read<AuthProvider>().signIn(
+      identifier: _emailController.text.trim(),
       password: _passwordController.text,
     );
   }
 
-  // Helper to translate ugly database errors into friendly user messages
   String _getErrorMessage(String? rawError) {
     if (rawError == null) return '';
 
@@ -48,11 +48,11 @@ class _LoginScreenState extends State<LoginScreen> {
         rawError.contains('invalid_credentials')) {
       return 'Invalid email or password. Please try again.';
     }
+
     if (rawError.contains('Email not confirmed')) {
       return 'Please check your inbox and verify your email first.';
     }
 
-    // Remove technical prefixes
     return rawError
         .replaceAll('Exception: ', '')
         .replaceAll('AuthException: ', '')
@@ -67,6 +67,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (authProvider.isAuthenticated && !isLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+
         _navigateByRole(
           context,
           authProvider.role,
@@ -76,7 +78,6 @@ class _LoginScreenState extends State<LoginScreen> {
       });
     }
 
-    // Determine if we are on a large screen (Web/Desktop) or small (Mobile)
     final isDesktop = MediaQuery.of(context).size.width > 800;
 
     return Scaffold(
@@ -84,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Container(
@@ -109,9 +110,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // ==========================================
-                      // 1. LOGO & HEADER
-                      // ==========================================
                       Center(
                         child: Container(
                           padding: const EdgeInsets.all(16),
@@ -134,7 +132,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 24),
+
                       Text(
                         'Welcome Back',
                         style: GoogleFonts.poppins(
@@ -144,7 +144,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         textAlign: TextAlign.center,
                       ),
+
                       const SizedBox(height: 8),
+
                       Text(
                         'Sign in to your account',
                         style: GoogleFonts.poppins(
@@ -153,23 +155,19 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         textAlign: TextAlign.center,
                       ),
+
                       const SizedBox(height: 32),
 
-                      // ==========================================
-                      // 2. INPUT FIELDS
-                      // ==========================================
                       TextFormField(
                         controller: _emailController,
                         style: GoogleFonts.poppins(fontSize: 14),
-                        keyboardType:
-                            TextInputType.emailAddress, // 👈 Email keyboard
+                        keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         decoration: InputDecoration(
-                          labelText: 'Email Address', // 👈 Changed label
-                          hintText:
-                              'e.g., student@gmail.com', // 👈 Changed hint
+                          labelText: 'Registered Email Address',
+                          hintText: 'e.g., student@gmail.com',
                           prefixIcon: const Icon(
-                            Icons.email_outlined, // 👈 Changed icon
+                            Icons.email_outlined,
                             size: 20,
                           ),
                           filled: true,
@@ -197,20 +195,23 @@ class _LoginScreenState extends State<LoginScreen> {
                             color: Colors.grey.shade600,
                           ),
                         ),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return 'Please enter your email address';
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter your email address.';
                           }
-                          // 👇 Strict Email Validation Only
+
                           if (!RegExp(
-                            r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
-                          ).hasMatch(v.trim())) {
-                            return 'Please enter a valid email address';
+                            r'^[\w.+-]+@([\w-]+\.)+[\w-]{2,}$',
+                          ).hasMatch(value.trim())) {
+                            return 'Please enter a valid email address.';
                           }
+
                           return null;
                         },
                       ),
+
                       const SizedBox(height: 16),
+
                       TextFormField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
@@ -229,9 +230,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               size: 20,
                               color: Colors.grey.shade500,
                             ),
-                            onPressed: () => setState(
-                              () => _obscurePassword = !_obscurePassword,
-                            ),
+                            onPressed: () {
+                              setState(() {
+                                _obscurePassword = !_obscurePassword;
+                              });
+                            },
                           ),
                           filled: true,
                           fillColor: Colors.grey.shade50,
@@ -258,21 +261,27 @@ class _LoginScreenState extends State<LoginScreen> {
                             color: Colors.grey.shade600,
                           ),
                         ),
-                        validator: (v) {
-                          if (v == null || v.isEmpty)
-                            return 'Please enter your password';
-                          if (v.length < 6)
-                            return 'Password must be at least 6 characters';
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return 'Please enter your password.';
+                          }
+
+                          if (value.length < 6) {
+                            return 'Password must be at least 6 characters.';
+                          }
+
                           return null;
                         },
                       ),
 
                       const SizedBox(height: 8),
+
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
-                          onPressed: () =>
-                              context.push(AppRoutes.forgotPassword),
+                          onPressed: () {
+                            context.push(AppRoutes.forgotPassword);
+                          },
                           style: TextButton.styleFrom(
                             foregroundColor: _brandGreen,
                             padding: EdgeInsets.zero,
@@ -288,9 +297,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
 
-                      // ==========================================
-                      // 3. ERROR MESSAGE BANNER
-                      // ==========================================
                       AnimatedSize(
                         duration: const Duration(milliseconds: 300),
                         curve: Curves.easeInOut,
@@ -332,9 +338,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       const SizedBox(height: 24),
 
-                      // ==========================================
-                      // 4. SUBMIT BUTTON
-                      // ==========================================
                       SizedBox(
                         height: 56,
                         child: ElevatedButton(
@@ -369,9 +372,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       const SizedBox(height: 24),
 
-                      // ==========================================
-                      // 5. FOOTER
-                      // ==========================================
                       Wrap(
                         alignment: WrapAlignment.center,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -385,7 +385,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                           TextButton(
-                            onPressed: () => context.push(AppRoutes.register),
+                            onPressed: () {
+                              context.push(AppRoutes.register);
+                            },
                             style: TextButton.styleFrom(
                               foregroundColor: _brandGreen,
                               padding: EdgeInsets.zero,
@@ -419,12 +421,14 @@ class _LoginScreenState extends State<LoginScreen> {
     bool isStaffVerified,
   ) {
     if (role == null) return;
+
     switch (role) {
       case 'student':
         context.go(
           isVerified ? AppRoutes.studentDashboard : AppRoutes.verifyStudentId,
         );
         break;
+
       case 'registrar':
       case 'admin':
         context.go(
@@ -435,6 +439,7 @@ class _LoginScreenState extends State<LoginScreen> {
               : AppRoutes.verifyStaff,
         );
         break;
+
       default:
         context.go(AppRoutes.login);
     }

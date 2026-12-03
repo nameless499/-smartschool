@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'embedding_service.dart';
 
 class KnowledgeMigrationService {
   static Future<void> migrateAllKnowledge(BuildContext context) async {
-    final supabase = Supabase.instance.client;
     final embeddingService = EmbeddingService();
 
     showDialog(
@@ -27,6 +25,7 @@ class KnowledgeMigrationService {
 
     try {
       await embeddingService.migrateAllKnowledge();
+
       if (context.mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(

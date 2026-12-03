@@ -7,32 +7,25 @@ import '../models/profile_model.dart';
 class AuthService {
   final SupabaseClient _client = Supabase.instance.client;
 
-  static const String _studentDomain = '@gmail.com';
-
   Session? get currentSession => _client.auth.currentSession;
 
   User? get currentUser => _client.auth.currentUser;
 
-  // Convert student ID to the email convention used by this project.
-  String _toEmail(String identifier) {
-    final cleaned = identifier.trim().replaceAll(RegExp(r'\s+'), '');
+  String _normalizeEmail(String email) {
+    final normalized = email.trim().toLowerCase();
 
-    if (cleaned.isEmpty) {
-      throw Exception('Please enter your email or student ID.');
+    if (normalized.isEmpty || !normalized.contains('@')) {
+      throw Exception('Please enter your registered email address.');
     }
 
-    if (cleaned.contains('@')) {
-      return cleaned.toLowerCase();
-    }
-
-    return '$cleaned$_studentDomain';
+    return normalized;
   }
 
   String _authErrorMessage(AuthException e) {
     final message = e.message.toLowerCase();
 
     if (message.contains('invalid login credentials')) {
-      return 'Incorrect email/student ID or password.';
+      return 'Incorrect email or password.';
     }
 
     if (message.contains('email not confirmed')) {
@@ -66,13 +59,11 @@ class AuthService {
       throw Exception('Please enter your student ID.');
     }
 
-    if (email.trim().isEmpty) {
-      throw Exception('Please enter your email address.');
-    }
-
     if (fullName.trim().isEmpty) {
       throw Exception('Please enter your full name.');
     }
+
+    final normalizedEmail = _normalizeEmail(email);
 
     if (password.length < 8) {
       throw Exception('Password must contain at least 8 characters.');
@@ -80,7 +71,7 @@ class AuthService {
 
     try {
       final response = await _client.auth.signUp(
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         password: password,
         data: {
           'full_name': fullName.trim(),
@@ -89,8 +80,7 @@ class AuthService {
         },
       );
 
-      // A null session can mean email confirmation is required.
-      if (response.session == null && response.user == null) {
+      if (response.user == null) {
         throw Exception('Registration could not be completed.');
       }
 
@@ -105,14 +95,14 @@ class AuthService {
     required String password,
   }) async {
     if (identifier.trim().isEmpty) {
-      throw Exception('Please enter your email or student ID.');
+      throw Exception('Please enter your registered email address.');
     }
 
     if (password.isEmpty) {
       throw Exception('Please enter your password.');
     }
 
-    final email = _toEmail(identifier);
+    final email = _normalizeEmail(identifier);
 
     try {
       final response = await _client.auth.signInWithPassword(
@@ -141,13 +131,11 @@ class AuthService {
   }
 
   Future<void> resetPassword(String email) async {
-    if (email.trim().isEmpty) {
-      throw Exception('Please enter your email address.');
-    }
+    final normalizedEmail = _normalizeEmail(email);
 
     try {
       await _client.auth.resetPasswordForEmail(
-        email.trim().toLowerCase(),
+        normalizedEmail,
         redirectTo: 'io.supabase.smartschool://reset-password',
       );
     } on AuthException catch (e) {
@@ -171,7 +159,8 @@ class AuthService {
 
       if (response == null) {
         throw Exception(
-          'Your account profile could not be found. Please contact the administrator.',
+          'Your account profile could not be found. '
+          'Please contact the administrator.',
         );
       }
 

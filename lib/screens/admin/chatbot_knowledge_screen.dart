@@ -18,19 +18,15 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   static const Color primary = Color(0xFF176B3A);
-  static const Color secondary = Color(0xFF2E9B61);
   static const Color background = Color(0xFFF5F8F6);
   static const Color textDark = Color(0xFF1D3025);
 
-  static const double _collapsedSidebarWidth = 76;
-  static const double _expandedSidebarWidth = 258;
   static const double _desktopContentOffset = 282;
 
   List<Map<String, dynamic>> _entries = [];
   List<Map<String, dynamic>> _filtered = [];
 
   bool _isLoading = true;
-  bool _isSaving = false;
   String? _error;
   String _filterCategory = 'All';
 
@@ -120,16 +116,6 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
     setState(() {
       _filtered = results;
     });
-  }
-
-  // CATEGORY COUNT
-  int _countCategory(String category) {
-    if (category == 'All') return _entries.length;
-
-    return _entries.where((entry) {
-      return (entry['category'] ?? '').toString().toLowerCase() ==
-          category.toLowerCase();
-    }).length;
   }
 
   // ACTIVE COUNT
@@ -1139,10 +1125,8 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
     return Scaffold(
       backgroundColor: background,
 
-      // MOBILE DRAWER
       drawer: isDesktop ? null : const AppDrawer(),
 
-      // MOBILE APP BAR
       appBar: isDesktop
           ? null
           : AppBar(
@@ -1189,12 +1173,10 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
         ),
       ),
 
-      // DESKTOP SIDEBAR AND PAGE CONTENT
       body: isDesktop
           ? SafeArea(
               child: Stack(
                 children: [
-                  // PAGE CONTENT
                   Positioned.fill(
                     child: Column(
                       children: [
@@ -1203,8 +1185,6 @@ class _ChatbotKnowledgeScreenState extends State<ChatbotKnowledgeScreen> {
                       ],
                     ),
                   ),
-
-                  // HOVER SIDEBAR
                   const Positioned(
                     left: 0,
                     top: 0,

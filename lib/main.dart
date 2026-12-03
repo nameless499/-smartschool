@@ -16,7 +16,7 @@ Future<void> main() async {
 
     await Supabase.initialize(
       url: SupabaseConfig.url,
-      anonKey: SupabaseConfig.anonKey,
+      publishableKey: SupabaseConfig.anonKey,
     ).timeout(const Duration(seconds: 20));
 
     debugPrint('STARTUP: Supabase initialized');

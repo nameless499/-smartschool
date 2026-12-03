@@ -22,7 +22,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
 
   bool _isLoading = true;
 
-  // Filter and sort state.
   String _selectedCourse = 'All';
   List<String> _courses = ['All'];
   String _sortOption = 'Name (A-Z)';
@@ -30,8 +29,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
   static const Color _brandGreen = Color(0xFF006633);
   static const Color _brandGreenDark = Color(0xFF004D26);
   static const Color _bgColor = Color(0xFFF3F7F5);
-
-  static const double _desktopContentOffset = 282;
 
   @override
   void initState() {
@@ -96,7 +93,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
 
     final query = _searchController.text.toLowerCase().trim();
 
-    // 1. Filter.
     List<Map<String, dynamic>> result = _allStudents.where((student) {
       final course = (student['course'] ?? '').toString();
       final fullName = (student['full_name'] ?? '').toString();
@@ -112,7 +108,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
       return matchesCourse && matchesSearch;
     }).toList();
 
-    // 2. Sort.
     result.sort((a, b) {
       final nameA = (a['full_name'] ?? '').toString().toLowerCase();
       final nameB = (b['full_name'] ?? '').toString().toLowerCase();
@@ -145,11 +140,7 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
 
     return Scaffold(
       backgroundColor: _bgColor,
-
-      // Mobile uses the normal drawer.
-      // Desktop uses the overlay sidebar below.
       drawer: isDesktop ? null : const AppDrawer(),
-
       appBar: isDesktop
           ? null
           : AppBar(
@@ -168,13 +159,11 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
               iconTheme: const IconThemeData(color: _brandGreenDark),
               actions: [_buildSortMenu(), const SizedBox(width: 8)],
             ),
-
       body: SafeArea(
         child: isDesktop
             ? Stack(
                 clipBehavior: Clip.hardEdge,
                 children: [
-                  // Desktop toolbar and original page content.
                   Positioned.fill(
                     child: Column(
                       children: [
@@ -185,8 +174,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
                       ],
                     ),
                   ),
-
-                  // Persistent desktop sidebar.
                   const Positioned(
                     left: 0,
                     top: 0,
@@ -200,9 +187,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
     );
   }
 
-  // DESKTOP TOOLBAR.
-  // Uses the same centered content width and left padding
-  // as the search field and student records list.
   Widget _buildDesktopToolbar() {
     return Container(
       height: 68,
@@ -236,7 +220,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
     );
   }
 
-  // SORT MENU.
   Widget _buildSortMenu() {
     return PopupMenuButton<String>(
       tooltip: 'Sort Records',
@@ -261,7 +244,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
         constraints: const BoxConstraints(maxWidth: 1100),
         child: Column(
           children: [
-            // Search field and course filters.
             Padding(
               padding: EdgeInsets.fromLTRB(isDesktop ? 100 : 24, 16, 24, 8),
               child: Column(
@@ -353,8 +335,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
                 ],
               ),
             ),
-
-            // Student records list/table.
             Expanded(
               child: _isLoading
                   ? const Center(
@@ -408,7 +388,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
     );
   }
 
-  // TABLE HEADER.
   Widget _buildTableHeader() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -452,7 +431,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
     );
   }
 
-  // STUDENT TABLE ROW.
   Widget _buildTableRow(Map<String, dynamic> student) {
     final name = student['full_name'] as String? ?? '?';
     final initial = name.isNotEmpty ? name[0].toUpperCase() : '?';
@@ -472,7 +450,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
         ),
         child: Row(
           children: [
-            // Avatar.
             CircleAvatar(
               radius: 18,
               backgroundColor: _brandGreen.withValues(alpha: 0.1),
@@ -486,8 +463,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
               ),
             ),
             const SizedBox(width: 16),
-
-            // Student name.
             Expanded(
               flex: 3,
               child: Text(
@@ -501,8 +476,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-
-            // Student ID.
             Expanded(
               flex: 2,
               child: Text(
@@ -515,8 +488,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-
-            // Course.
             Expanded(
               flex: 2,
               child: Text(
@@ -530,8 +501,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-
-            // Details arrow.
             const SizedBox(
               width: 24,
               child: Icon(

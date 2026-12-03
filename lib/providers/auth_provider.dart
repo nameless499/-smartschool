@@ -48,7 +48,7 @@ class AuthProvider extends ChangeNotifier {
       final message = error.message.toLowerCase();
 
       if (message.contains('invalid login credentials')) {
-        return 'Incorrect email/student ID or password.';
+        return 'Incorrect email or password.';
       }
 
       if (message.contains('email not confirmed')) {
@@ -84,9 +84,7 @@ class AuthProvider extends ChangeNotifier {
 
     if (_session != null) {
       await loadProfile();
-    }
-
-    if (_session == null) {
+    } else {
       _profile = null;
     }
 
@@ -116,6 +114,8 @@ class AuthProvider extends ChangeNotifier {
     await loadProfile();
   }
 
+  // PROFILE AVATAR
+
   Future<void> uploadAvatar(Uint8List bytes, String extension) async {
     if (_session == null) {
       _error = 'Please log in first.';
@@ -138,6 +138,8 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  // STAFF VERIFICATION
+
   Future<bool> verifyStaff(String employeeId) async {
     if (_profile == null) {
       _error = 'No profile found. Please log in again.';
@@ -156,7 +158,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final userRole = _profile!.role ?? '';
+      final userRole = _profile!.role;
 
       if (userRole != 'registrar' && userRole != 'admin') {
         throw Exception('This account is not authorized as staff.');
@@ -183,6 +185,7 @@ class AuthProvider extends ChangeNotifier {
       final staff = Map<String, dynamic>.from(first);
 
       final staffEmail = staff['email']?.toString().trim().toLowerCase();
+
       final myEmail = _profile!.email.trim().toLowerCase();
 
       if (staffEmail == null || staffEmail.isEmpty) {
@@ -207,6 +210,8 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // STUDENT VERIFICATION
 
   Future<bool> verifyStudentId(String studentId) async {
     if (_profile == null) {
@@ -244,6 +249,7 @@ class AuthProvider extends ChangeNotifier {
       final student = Map<String, dynamic>.from(first);
 
       final enteredName = _profile!.fullName.trim().toLowerCase();
+
       final recordName =
           student['full_name']?.toString().trim().toLowerCase() ?? '';
 
@@ -262,8 +268,8 @@ class AuthProvider extends ChangeNotifier {
 
       if (enteredFirst != recordFirst || enteredLast != recordLast) {
         throw Exception(
-          'Student ID was found, but the name does not match your profile. '
-          'Please contact the Registrar for assistance.',
+          'Student ID was found, but the name does not match '
+          'your profile. Please contact the Registrar for assistance.',
         );
       }
 
@@ -282,7 +288,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  // AUTHENTICATION
+  // STUDENT REGISTRATION
 
   Future<void> signUp({
     required String studentId,
@@ -307,16 +313,16 @@ class AuthProvider extends ChangeNotifier {
       _profile = null;
       _clearVerification();
 
+      // A null session can mean email confirmation is required.
+      // Registration may still have succeeded.
       if (_session == null) {
-        _error =
-            'Registration successful. Please check your email to verify your account.';
         return;
       }
 
       await loadProfile();
 
-      if (_profile == null) {
-        _error ??=
+      if (_profile == null && _error == null) {
+        _error =
             'Your account was created, but your profile could not be loaded.';
       }
     } catch (e) {
@@ -326,6 +332,8 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // LOGIN
 
   Future<void> signIn({
     required String identifier,
@@ -346,9 +354,10 @@ class AuthProvider extends ChangeNotifier {
 
       await loadProfile();
 
-      if (_profile == null) {
-        _error ??=
-            'Login succeeded, but your account profile could not be loaded. Please contact the administrator.';
+      if (_profile == null && _error == null) {
+        _error =
+            'Login succeeded, but your account profile could not be loaded. '
+            'Please contact the administrator.';
       }
     } catch (e) {
       _session = null;
@@ -360,6 +369,8 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // LOGOUT
 
   Future<void> signOut() async {
     _isLoading = true;
@@ -379,6 +390,8 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // PASSWORD RESET
 
   Future<void> resetPassword(String identifier) async {
     _isLoading = true;

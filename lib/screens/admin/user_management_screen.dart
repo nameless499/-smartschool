@@ -16,12 +16,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   static const Color primary = Color(0xFF176B3A);
-  static const Color secondary = Color(0xFF2E9B61);
   static const Color background = Color(0xFFF5F8F6);
   static const Color textDark = Color(0xFF1D3025);
 
-  static const double _collapsedSidebarWidth = 76;
-  static const double _expandedSidebarWidth = 258;
   static const double _desktopContentOffset = 282;
 
   List<Map<String, dynamic>> _users = [];
@@ -724,13 +721,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 5),
-
                 const SizedBox(height: 22),
-
                 _buildSummaryCards(),
-
                 const SizedBox(height: 26),
-
                 Container(
                   width: double.infinity,
                   padding: EdgeInsets.all(screenWidth > 600 ? 20 : 14),
@@ -754,17 +747,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         'View and manage system accounts',
                         Icons.manage_accounts_outlined,
                       ),
-
                       const SizedBox(height: 22),
-
                       _buildSearchBar(),
-
                       const SizedBox(height: 16),
-
                       _buildRoleFilters(),
-
                       const SizedBox(height: 20),
-
                       Row(
                         children: [
                           Expanded(
@@ -786,16 +773,12 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 12),
-
                       _buildUserList(),
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 30),
-
                 Center(
                   child: Text(
                     'SmartSchool • Medina Ipil College',
@@ -805,7 +788,6 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 70),
               ],
             ),

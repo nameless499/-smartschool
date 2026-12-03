@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
 import '../../widgets/notification_bell.dart';
 import '../../widgets/student_bottom_nav_bar.dart';
-import '../../routes/app_routes.dart';
 
 class ReleasedDocumentsScreen extends StatefulWidget {
   const ReleasedDocumentsScreen({super.key});
@@ -40,17 +39,22 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
 
   @override
   void dispose() {
+    _searchController.removeListener(_applySearch);
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadData() async {
     if (!mounted) return;
+
     setState(() => _isLoading = true);
+
     try {
       final email = context.read<AuthProvider>().profile?.email;
+
       if (email != null) {
         final docs = await _repository.getStudentReleasedDocuments(email);
+
         if (mounted) {
           setState(() {
             _allDocuments = docs;
@@ -59,13 +63,17 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
         }
       }
     } catch (_) {
+      // Loading errors are handled by the empty state.
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
   void _applySearch() {
     final query = _searchController.text.toLowerCase().trim();
+
     setState(() {
       _filteredDocuments = _allDocuments.where((doc) {
         return doc.documentName.toLowerCase().contains(query) ||
@@ -83,6 +91,7 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
     }
 
     final uri = Uri.parse(doc.releasedFilePath!);
+
     try {
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         throw Exception('Could not launch download URL');
@@ -105,7 +114,6 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
 
     return Scaffold(
       backgroundColor: _bgColor,
-      // 👇 Removed extendBodyBehindAppBar to fix the layout gap
       appBar: AppBar(
         title: Text(
           'Released Documents',
@@ -118,7 +126,7 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
         backgroundColor: _bgColor,
         elevation: 0,
         centerTitle: true,
-        automaticallyImplyLeading: false, // 👈 Removed back button
+        automaticallyImplyLeading: false,
         iconTheme: const IconThemeData(color: _brandGreenDark),
         actions: const [NotificationBell(), SizedBox(width: 8)],
       ),
@@ -127,7 +135,7 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
           ? const Center(child: CircularProgressIndicator(color: _brandGreen))
           : Column(
               children: [
-                // 👇 SEARCH BAR
+                // SEARCH BAR
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                   child: TextField(
@@ -172,7 +180,7 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
                   ),
                 ),
 
-                // 👇 LIST
+                // DOCUMENT LIST
                 Expanded(
                   child: _filteredDocuments.isEmpty
                       ? _buildEmptyState()
@@ -198,6 +206,7 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
 
   Widget _buildEmptyState() {
     final isSearching = _searchController.text.isNotEmpty;
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -262,7 +271,7 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
       ),
       child: Row(
         children: [
-          // Icon
+          // DOCUMENT ICON
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -277,7 +286,7 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
           ),
           const SizedBox(width: 16),
 
-          // Text Info
+          // DOCUMENT INFORMATION
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,7 +331,7 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
             ),
           ),
 
-          // Download Button
+          // DOWNLOAD BUTTON
           InkWell(
             onTap: () => _downloadDocument(doc),
             borderRadius: BorderRadius.circular(12),

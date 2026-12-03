@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/payment.dart';
 
 class PaymentRepository {
@@ -12,6 +14,7 @@ class PaymentRepository {
         .select()
         .eq('request_id', requestId)
         .order('created_at', ascending: false);
+
     return response.map<Payment>((json) => Payment.fromJson(json)).toList();
   }
 
@@ -22,6 +25,7 @@ class PaymentRepository {
         .select()
         .eq('student_email', studentEmail)
         .order('created_at', ascending: false);
+
     return response.map<Payment>((json) => Payment.fromJson(json)).toList();
   }
 
@@ -32,12 +36,18 @@ class PaymentRepository {
         'get_payment_summary',
         params: {'p_request_id': requestId},
       );
-      if (response == null || (response as List).isEmpty) {
+
+      if (response is! List || response.isEmpty) {
         return PaymentSummary.empty();
       }
-      return PaymentSummary.fromJson(
-        (response as List).first as Map<String, dynamic>,
-      );
+
+      final first = response.first;
+
+      if (first is! Map) {
+        return PaymentSummary.empty();
+      }
+
+      return PaymentSummary.fromJson(Map<String, dynamic>.from(first));
     } catch (e) {
       return PaymentSummary.empty();
     }
@@ -56,9 +66,10 @@ class PaymentRepository {
   }) async {
     String? receiptPath;
 
-    // Upload receipt if provided
+    // Upload receipt if provided.
     if (receiptBytes != null && receiptFileName != null) {
       final safeName = receiptFileName.replaceAll(RegExp(r'[^\w\.\-]'), '_');
+
       receiptPath =
           '$requestId/${DateTime.now().millisecondsSinceEpoch}-$safeName';
 
@@ -92,6 +103,7 @@ class PaymentRepository {
   /// Registrar verifies a payment.
   Future<void> verifyPayment(String paymentId) async {
     final userId = _client.auth.currentUser?.id;
+
     await _client
         .from('payments')
         .update({

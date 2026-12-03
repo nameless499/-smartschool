@@ -19,7 +19,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _pickAndUploadImage() async {
     try {
-      // 1. Show options for Camera or Gallery
       final source = await showModalBottomSheet<ImageSource>(
         context: context,
         shape: const RoundedRectangleBorder(
@@ -54,7 +53,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       if (source == null) return;
 
-      // 2. Pick the image
       final XFile? picked = await _picker.pickImage(
         source: source,
         imageQuality: 80,
@@ -66,21 +64,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final Uint8List bytes = await picked.readAsBytes();
       final ext = picked.name.split('.').last;
 
-      // 3. Upload to Supabase
+      if (!mounted) return;
+
       setState(() => _isUploading = true);
 
-      if (mounted) {
-        await context.read<AuthProvider>().uploadAvatar(bytes, ext);
-      }
+      await context.read<AuthProvider>().uploadAvatar(bytes, ext);
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Profile picture updated!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✅ Profile picture updated!'),
+          backgroundColor: Colors.green,
+        ),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -91,7 +88,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isUploading = false);
+      if (mounted) {
+        setState(() => _isUploading = false);
+      }
     }
   }
 
@@ -135,7 +134,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // 👇 PROFILE PICTURE WITH CAMERA ICON
                       Stack(
                         alignment: Alignment.bottomRight,
                         children: [
@@ -186,7 +184,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 24),
 
-                      // Name
                       Text(
                         profile.fullName,
                         style: GoogleFonts.poppins(
@@ -197,7 +194,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 4),
 
-                      // Role Badge
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -208,7 +204,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          (profile.role ?? 'User').toUpperCase(),
+                          profile.role.toUpperCase(),
                           style: GoogleFonts.poppins(
                             color: const Color(0xFF1B5E20),
                             fontWeight: FontWeight.bold,
@@ -218,7 +214,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 24),
 
-                      // Info Rows
                       _buildInfoRow(
                         Icons.email_outlined,
                         'Email',
