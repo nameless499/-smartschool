@@ -109,6 +109,30 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
       return;
     }
 
+    // Validate required purpose.
+    final purpose = _purposeController.text.trim();
+
+    if (purpose.isEmpty) {
+      _showMessage(
+        'Purpose is required. Please enter a valid purpose.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (purpose.length < 5 || !RegExp(r'[a-zA-Z]').hasMatch(purpose)) {
+      _showMessage(
+        'Please enter a meaningful purpose with at least 5 characters.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (purpose.length > 200) {
+      _showMessage('Purpose must not exceed 200 characters.', isError: true);
+      return;
+    }
+
     final totalAmount = _selectedType!.basePrice * quantity;
 
     final requestNumber = DocumentRequestRepository.generateRequestNumber();
@@ -124,14 +148,9 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
       quantity: quantity,
       unitPrice: _selectedType!.basePrice,
       totalAmount: totalAmount,
-      purpose: _purposeController.text.trim().isNotEmpty
-          ? _purposeController.text.trim()
-          : null,
-
-      // Payment must be verified before processing.
+      purpose: purpose,
       status: 'Pending',
       paymentStatus: 'Unpaid',
-
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
@@ -139,14 +158,12 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
     try {
       setState(() => _isLoading = true);
 
-      // First create the request in Supabase.
       final savedRequest = await _repository.createRequest(request);
 
       if (!mounted) return;
 
       setState(() => _isLoading = false);
 
-      // Then show the payment dialog.
       final paymentSubmitted = await _showPaymentDialog(request: savedRequest);
 
       if (!mounted) return;
@@ -155,13 +172,11 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
         _showMessage(
           'Payment receipt submitted! Waiting for registrar verification.',
         );
-
-        context.go(AppRoutes.requestStatus);
       } else {
         _showMessage('Your request was saved. You can submit payment later.');
-
-        context.go(AppRoutes.requestStatus);
       }
+
+      context.go(AppRoutes.requestStatus);
     } catch (e) {
       if (!mounted) return;
 
@@ -207,7 +222,6 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Header
                       Row(
                         children: [
                           Container(
@@ -309,7 +323,6 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                       const SizedBox(height: 12),
 
-                      // Payment method selection
                       Row(
                         children: [
                           Expanded(
@@ -344,7 +357,6 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                       const SizedBox(height: 20),
 
-                      // QR code section
                       Center(
                         child: Text(
                           '$selectedMethod School QR Code',
@@ -432,7 +444,6 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                       const SizedBox(height: 20),
 
-                      // Reference number
                       Text(
                         'Payment Reference Number (Optional)',
                         style: GoogleFonts.poppins(
@@ -466,7 +477,6 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                       const SizedBox(height: 20),
 
-                      // Receipt upload
                       Text(
                         'Upload Payment Receipt',
                         style: GoogleFonts.poppins(
@@ -564,7 +574,6 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                       const SizedBox(height: 20),
 
-                      // Submit payment
                       SizedBox(
                         width: double.infinity,
                         height: 52,
@@ -591,13 +600,15 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                                     Navigator.pop(dialogContext, true);
                                   } catch (e) {
+                                    if (!dialogContext.mounted) return;
+
                                     setDialogState(() {
                                       uploading = false;
                                     });
 
-                                    if (!dialogContext.mounted) return;
-
-                                    ScaffoldMessenger.of(context).showSnackBar(
+                                    ScaffoldMessenger.of(
+                                      dialogContext,
+                                    ).showSnackBar(
                                       SnackBar(
                                         content: Text(
                                           'Receipt upload failed: $e',
@@ -826,7 +837,6 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Header
                           Center(
                             child: Container(
                               padding: const EdgeInsets.all(16),
@@ -1032,9 +1042,9 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                           const SizedBox(height: 24),
 
-                          // Purpose
+                          // Required Purpose
                           Text(
-                            'Purpose (Optional)',
+                            'Purpose *',
                             style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
@@ -1046,11 +1056,18 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                           TextField(
                             controller: _purposeController,
                             style: GoogleFonts.poppins(),
+                            textCapitalization: TextCapitalization.sentences,
+                            maxLength: 200,
+                            maxLines: 2,
                             decoration: InputDecoration(
-                              hintText: 'e.g., For PRC, For Employment',
+                              hintText:
+                                  'e.g., For employment, board examination, further studies',
                               hintStyle: GoogleFonts.poppins(
                                 color: Colors.grey.shade500,
+                                fontSize: 12,
                               ),
+                              helperText:
+                                  'Please state why you need this document.',
                               filled: true,
                               fillColor: Colors.grey.shade50,
                               border: OutlineInputBorder(
@@ -1073,7 +1090,6 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                                 ),
                               ),
                             ),
-                            maxLines: 2,
                           ),
 
                           const SizedBox(height: 32),
@@ -1083,7 +1099,7 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                             width: double.infinity,
                             height: 56,
                             child: ElevatedButton(
-                              onPressed: _submitRequest,
+                              onPressed: _isLoading ? null : _submitRequest,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: _brandGreen,
                                 foregroundColor: Colors.white,
