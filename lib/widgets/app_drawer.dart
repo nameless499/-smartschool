@@ -195,7 +195,6 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
 
-                // PAYMENT MONITORING
                 _item(
                   icon: Icons.payments_outlined,
                   label: 'Payment Monitoring',
@@ -320,25 +319,37 @@ class _AppDrawerState extends State<AppDrawer> {
                 : MainAxisAlignment.center,
             children: [
               Container(
-                width: 39,
-                height: 39,
+                width: 42,
+                height: 42,
+                padding: const EdgeInsets.all(2),
                 decoration: BoxDecoration(
-                  color: _green,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _border),
                   boxShadow: [
                     BoxShadow(
-                      color: _green.withValues(alpha: 0.2),
+                      color: _green.withValues(alpha: 0.10),
                       blurRadius: 9,
-                      offset: const Offset(0, 4),
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
-                child: const Icon(
-                  Icons.school_rounded,
-                  color: Colors.white,
-                  size: 23,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: Image.asset(
+                    'assets/image/medina logo.jpeg',
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const Icon(
+                        Icons.school_rounded,
+                        color: _green,
+                        size: 23,
+                      );
+                    },
+                  ),
                 ),
               ),
+
               if (_isExpanded) ...[
                 const SizedBox(width: 11),
                 const Expanded(
@@ -374,6 +385,7 @@ class _AppDrawerState extends State<AppDrawer> {
               ],
             ],
           ),
+
           if (_isExpanded) ...[
             const SizedBox(height: 19),
             Row(

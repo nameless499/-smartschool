@@ -30,6 +30,7 @@ import '../screens/admin/admin_student_requests_screen.dart';
 import '../screens/admin/document_management_screen.dart';
 
 import '../screens/chatbot/chatbot_screen.dart';
+
 import '../screens/scanner/scanner_screen.dart';
 import '../screens/scanner/scan_preview_screen.dart';
 import '../screens/scanner/extracted_data_screen.dart';
@@ -68,9 +69,9 @@ class AppRoutes {
   static const String documentProcessing = '/registrar/processing';
   static const String studentDetail = '/registrar/student/detail';
   static const String requestDetail = '/registrar/request/detail';
-
   static const String verifyStaff = '/staff/verify';
 
+  // SCANNER
   static const String scanner = '/registrar/scanner';
   static const String scannerPreview = '/registrar/scanner/preview';
   static const String scannerExtract = '/registrar/scanner/extract';
@@ -254,7 +255,7 @@ class AppRoutes {
         builder: (context, state) => const ReleasedDocumentsScreen(),
       ),
 
-      // STAFF VERIFY
+      // STAFF VERIFICATION
       GoRoute(
         path: verifyStaff,
         name: 'verifyStaff',
@@ -284,6 +285,8 @@ class AppRoutes {
         name: 'documentProcessing',
         builder: (context, state) => const DocumentProcessingScreen(),
       ),
+
+      // SCANNER
       GoRoute(
         path: scanner,
         name: 'scanner',
@@ -305,6 +308,7 @@ class AppRoutes {
           return ExtractedDataScreen(data: data);
         },
       ),
+
       GoRoute(
         path: studentDetail,
         name: 'studentDetail',
