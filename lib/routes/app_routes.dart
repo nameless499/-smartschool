@@ -244,11 +244,18 @@ class AppRoutes {
         name: 'requestStatus',
         builder: (context, state) => const RequestStatusScreen(),
       ),
+
+      // UPDATED PAYMENT ROUTE
       GoRoute(
         path: payments,
         name: 'payments',
-        builder: (context, state) => const PaymentScreen(),
+        builder: (context, state) {
+          final request = state.extra as DocumentRequest?;
+
+          return PaymentScreen(initialRequest: request);
+        },
       ),
+
       GoRoute(
         path: releasedDocs,
         name: 'releasedDocs',

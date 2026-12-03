@@ -41,9 +41,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
   @override
   void initState() {
     super.initState();
-
     _searchController.addListener(_applyFilterAndSearch);
-
     _loadRequests();
   }
 
@@ -51,7 +49,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
   void dispose() {
     _searchController.removeListener(_applyFilterAndSearch);
     _searchController.dispose();
-
     super.dispose();
   }
 
@@ -91,7 +88,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
 
       setState(() {
         _allRequests = requests;
-
         _availableDocuments = ['All Documents', ...uniqueDocs];
 
         if (!_availableDocuments.contains(_selectedDocument)) {
@@ -156,20 +152,15 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
     switch (status.toLowerCase().trim()) {
       case 'pending':
         return Colors.orange;
-
       case 'processing':
         return Colors.blue;
-
       case 'ready for pickup':
       case 'ready for release':
         return Colors.deepPurple;
-
       case 'completed':
         return Colors.green;
-
       case 'rejected':
         return Colors.red;
-
       default:
         return Colors.grey;
     }
@@ -179,20 +170,15 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
     switch (status.toLowerCase().trim()) {
       case 'pending':
         return Icons.pending_actions_rounded;
-
       case 'processing':
         return Icons.autorenew_rounded;
-
       case 'ready for pickup':
       case 'ready for release':
         return Icons.inventory_2_rounded;
-
       case 'completed':
         return Icons.check_circle_rounded;
-
       case 'rejected':
         return Icons.cancel_rounded;
-
       default:
         return Icons.info_rounded;
     }
@@ -321,7 +307,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                     ),
                   ),
                 ),
-
                 Expanded(
                   child: _filteredRequests.isEmpty
                       ? _buildEmptyState()
@@ -590,8 +575,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-
-                  // HEADER
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                     child: Row(
@@ -635,10 +618,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                       ],
                     ),
                   ),
-
                   const Divider(height: 1),
-
-                  // DETAILS CONTENT
                   Expanded(
                     child: ListView(
                       controller: controller,
@@ -650,13 +630,11 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                           req.status.toUpperCase(),
                           color: color,
                         ),
-
                         _buildDetailRow(
                           Icons.payments_rounded,
                           'Amount',
                           '₱${req.totalAmount.toStringAsFixed(2)}',
                         ),
-
                         _buildDetailRow(
                           req.isPaid
                               ? Icons.check_circle_rounded
@@ -670,7 +648,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                           req.paymentStatus,
                           color: _paymentStatusColor(req.paymentStatus),
                         ),
-
                         _buildDetailRow(
                           Icons.calendar_today_rounded,
                           'Date Requested',
@@ -678,15 +655,9 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                             'MMM d, yyyy • h:mm a',
                           ).format(req.createdAt.toLocal()),
                         ),
-
                         const SizedBox(height: 8),
-
-                        // REAL-TIME TRACKING
                         _buildTrackingTimeline(req),
-
                         const SizedBox(height: 20),
-
-                        // PAYMENT SUBMISSION INFORMATION
                         if (req.paymentSubmittedAt != null)
                           _buildInformationCard(
                             title: 'Payment Receipt Submitted',
@@ -695,23 +666,18 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                                 'Your payment receipt was submitted on '
                                 '${DateFormat('MMM d, yyyy • h:mm a').format(req.paymentSubmittedAt!.toLocal())}.',
                           ),
-
-                        // REGISTRAR REMARKS
                         if ((req.notes ?? '').trim().isNotEmpty)
                           _buildInformationCard(
                             title: 'Registrar Remarks',
                             icon: Icons.comment_rounded,
                             description: req.notes!.trim(),
                           ),
-
                         if ((req.releasedNotes ?? '').trim().isNotEmpty)
                           _buildInformationCard(
                             title: 'Released Document Notes',
                             icon: Icons.description_rounded,
                             description: req.releasedNotes!.trim(),
                           ),
-
-                        // REQUIREMENTS
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
@@ -724,10 +690,9 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                             isRegistrar: false,
                           ),
                         ),
-
                         const SizedBox(height: 16),
 
-                        // PAYMENT BUTTON
+                        // PASS THE EXACT SELECTED REQUEST TO PAYMENT SCREEN
                         if (_canSubmitPayment(req))
                           SizedBox(
                             width: double.infinity,
@@ -735,7 +700,8 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                             child: ElevatedButton.icon(
                               onPressed: () {
                                 Navigator.pop(sheetContext);
-                                context.push(AppRoutes.payments);
+
+                                context.push(AppRoutes.payments, extra: req);
                               },
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: _brandGreen,
@@ -753,7 +719,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                               ),
                             ),
                           ),
-
                         const SizedBox(height: 20),
                       ],
                     ),
@@ -837,9 +802,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 8),
-
           Text(
             'Track the progress of your document request. '
             'Updates appear automatically when the Registrar changes its status.',
@@ -848,10 +811,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               color: Colors.grey.shade600,
             ),
           ),
-
           const SizedBox(height: 20),
-
-          // SUPABASE REALTIME STREAM
           StreamBuilder<List<Map<String, dynamic>>>(
             stream: _repository.streamRequestTracking(req.id),
             builder: (context, snapshot) {
@@ -885,9 +845,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                       isLast: index == events.length - 1,
                     );
                   }),
-
                   const SizedBox(height: 8),
-
                   Text(
                     'Tracking history is synchronized with the Registrar updates.',
                     textAlign: TextAlign.center,
@@ -915,15 +873,10 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
     required bool isLast,
   }) {
     final title = (event['title'] ?? 'Request Updated').toString();
-
     final description = (event['description'] ?? '').toString().trim();
-
     final status = (event['status'] ?? '').toString();
-
     final createdAt = _parseTrackingDate(event['created_at']);
-
     final color = _trackingEventColor(status);
-
     final icon = _trackingEventIcon(status);
 
     return IntrinsicHeight(
@@ -947,7 +900,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                   ),
                   child: Icon(icon, color: color, size: 17),
                 ),
-
                 if (!isLast)
                   Expanded(
                     child: Container(
@@ -959,9 +911,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               ],
             ),
           ),
-
           const SizedBox(width: 12),
-
           Expanded(
             child: Padding(
               padding: EdgeInsets.only(bottom: isLast ? 4 : 24),
@@ -976,7 +926,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                       color: _brandGreenDark,
                     ),
                   ),
-
                   if (description.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
@@ -987,7 +936,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                       ),
                     ),
                   ],
-
                   if (createdAt != null) ...[
                     const SizedBox(height: 6),
                     Row(
@@ -1042,20 +990,15 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
     switch (status.toLowerCase().trim()) {
       case 'pending':
         return Colors.orange;
-
       case 'processing':
         return Colors.blue;
-
       case 'ready for pickup':
       case 'ready for release':
         return Colors.deepPurple;
-
       case 'completed':
         return Colors.green;
-
       case 'rejected':
         return Colors.red;
-
       default:
         return _brandGreen;
     }
@@ -1069,20 +1012,15 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
     switch (status.toLowerCase().trim()) {
       case 'pending':
         return Icons.receipt_long_rounded;
-
       case 'processing':
         return Icons.autorenew_rounded;
-
       case 'ready for pickup':
       case 'ready for release':
         return Icons.inventory_2_rounded;
-
       case 'completed':
         return Icons.check_circle_rounded;
-
       case 'rejected':
         return Icons.cancel_rounded;
-
       default:
         return Icons.update_rounded;
     }
@@ -1108,9 +1046,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
             size: 36,
             color: Colors.grey.shade500,
           ),
-
           const SizedBox(height: 10),
-
           Text(
             'No tracking updates yet',
             style: GoogleFonts.poppins(
@@ -1119,9 +1055,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               color: _brandGreenDark,
             ),
           ),
-
           const SizedBox(height: 5),
-
           Text(
             'Your request is currently ${req.status}. '
             'Tracking updates will appear here when the Registrar updates your request.',
@@ -1131,9 +1065,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               color: Colors.grey.shade600,
             ),
           ),
-
           const SizedBox(height: 10),
-
           Text(
             'Request submitted: ${DateFormat('MMM d, yyyy • h:mm a').format(req.createdAt.toLocal())}',
             textAlign: TextAlign.center,
@@ -1188,16 +1120,12 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
     switch (status.toLowerCase().trim()) {
       case 'paid':
         return Colors.green;
-
       case 'pending verification':
         return Colors.orange;
-
       case 'rejected':
         return Colors.red;
-
       case 'unpaid':
         return Colors.grey;
-
       default:
         return Colors.blueGrey;
     }
