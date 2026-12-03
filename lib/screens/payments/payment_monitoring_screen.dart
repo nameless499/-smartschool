@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../models/document_request.dart';
 import '../../repositories/document_request_repository.dart';
+import '../../widgets/app_drawer.dart';
 
 class PaymentMonitoringScreen extends StatefulWidget {
   const PaymentMonitoringScreen({super.key});
@@ -999,30 +1000,49 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          'Payment Monitoring',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 17,
-            color: Color(0xFF1D2939),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktop = constraints.maxWidth >= 1000;
+
+        return Scaffold(
+          backgroundColor: backgroundColor,
+
+          // Mobile sidebar
+          drawer: isDesktop ? null : const AppDrawer(),
+
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.white,
+            elevation: 0,
+            title: const Text(
+              'Payment Monitoring',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 17,
+                color: Color(0xFF1D2939),
+              ),
+            ),
+            actions: [
+              IconButton(
+                tooltip: 'Refresh payments',
+                onPressed: _loadPayments,
+                icon: const Icon(Icons.refresh, color: primaryGreen),
+              ),
+              const SizedBox(width: 8),
+            ],
           ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh payments',
-            onPressed: _loadPayments,
-            icon: const Icon(Icons.refresh, color: primaryGreen),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: _buildContent(),
+
+          // Desktop sidebar and content
+          body: isDesktop
+              ? Row(
+                  children: [
+                    const AppDrawer(sidebarMode: true),
+                    Expanded(child: _buildContent()),
+                  ],
+                )
+              : _buildContent(),
+        );
+      },
     );
   }
 }
