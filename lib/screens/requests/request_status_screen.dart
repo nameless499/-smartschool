@@ -161,6 +161,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
         return Colors.blue;
 
       case 'ready for pickup':
+      case 'ready for release':
         return Colors.deepPurple;
 
       case 'completed':
@@ -183,6 +184,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
         return Icons.autorenew_rounded;
 
       case 'ready for pickup':
+      case 'ready for release':
         return Icons.inventory_2_rounded;
 
       case 'completed':
@@ -204,7 +206,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _bgColor,
-
       appBar: AppBar(
         title: Text(
           'My Requests',
@@ -246,9 +247,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                         )
                       else
                         const SizedBox(width: 18),
-
                       const SizedBox(width: 8),
-
                       Expanded(
                         child: Text(
                           doc,
@@ -268,19 +267,15 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               }).toList();
             },
           ),
-
           const NotificationBell(),
           const SizedBox(width: 8),
         ],
       ),
-
       bottomNavigationBar: const StudentBottomNavBar(currentIndex: 1),
-
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: _brandGreen))
           : Column(
               children: [
-                // SEARCH BAR
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                   child: TextField(
@@ -327,7 +322,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                   ),
                 ),
 
-                // REQUEST LIST
                 Expanded(
                   child: _filteredRequests.isEmpty
                       ? _buildEmptyState()
@@ -380,9 +374,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               color: _brandGreen,
             ),
           ),
-
           const SizedBox(height: 16),
-
           Text(
             isFiltering ? 'No matching requests found' : 'No requests yet',
             style: GoogleFonts.poppins(
@@ -391,9 +383,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               fontWeight: FontWeight.bold,
             ),
           ),
-
           const SizedBox(height: 8),
-
           Text(
             isFiltering
                 ? 'Try adjusting your search or filter.'
@@ -503,7 +493,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                 ],
               ),
             ),
-
             Expanded(
               flex: 2,
               child: Text(
@@ -513,7 +502,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-
             Expanded(
               flex: 2,
               child: Text(
@@ -527,7 +515,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-
             Expanded(
               flex: 2,
               child: Align(
@@ -555,7 +542,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                 ),
               ),
             ),
-
             const SizedBox(
               width: 20,
               child: Icon(
@@ -595,7 +581,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
               ),
               child: Column(
                 children: [
-                  // SHEET HANDLE
                   Container(
                     margin: const EdgeInsets.only(top: 12),
                     width: 44,
@@ -619,9 +604,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                           ),
                           child: Icon(icon, color: color, size: 28),
                         ),
-
                         const SizedBox(width: 14),
-
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -643,7 +626,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                             ],
                           ),
                         ),
-
                         IconButton(
                           icon: const Icon(Icons.close_rounded),
                           onPressed: () {
@@ -699,7 +681,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
 
                         const SizedBox(height: 8),
 
-                        // REQUEST TRACKING TIMELINE
+                        // REAL-TIME TRACKING
                         _buildTrackingTimeline(req),
 
                         const SizedBox(height: 20),
@@ -786,6 +768,419 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
   }
 
   // =====================================================
+  // REAL-TIME REQUEST TRACKING
+  // =====================================================
+
+  Widget _buildTrackingTimeline(DocumentRequest req) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.grey.shade200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.local_shipping_rounded,
+                color: _brandGreen,
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Request Tracking',
+                  style: GoogleFonts.poppins(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: _brandGreenDark,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.green.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: Colors.green,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'LIVE',
+                      style: GoogleFonts.poppins(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.green.shade800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 8),
+
+          Text(
+            'Track the progress of your document request. '
+            'Updates appear automatically when the Registrar changes its status.',
+            style: GoogleFonts.poppins(
+              fontSize: 11,
+              color: Colors.grey.shade600,
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // SUPABASE REALTIME STREAM
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: _repository.streamRequestTracking(req.id),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return _buildTrackingError();
+              }
+
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData) {
+                return const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    child: CircularProgressIndicator(color: _brandGreen),
+                  ),
+                );
+              }
+
+              final events = snapshot.data ?? [];
+
+              if (events.isEmpty) {
+                return _buildNoTrackingHistory(req);
+              }
+
+              return Column(
+                children: [
+                  ...List.generate(events.length, (index) {
+                    final event = events[index];
+
+                    return _buildTrackingEvent(
+                      event,
+                      isLast: index == events.length - 1,
+                    );
+                  }),
+
+                  const SizedBox(height: 8),
+
+                  Text(
+                    'Tracking history is synchronized with the Registrar updates.',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      color: Colors.grey.shade500,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =====================================================
+  // TRACKING EVENT ITEM
+  // =====================================================
+
+  Widget _buildTrackingEvent(
+    Map<String, dynamic> event, {
+    required bool isLast,
+  }) {
+    final title = (event['title'] ?? 'Request Updated').toString();
+
+    final description = (event['description'] ?? '').toString().trim();
+
+    final status = (event['status'] ?? '').toString();
+
+    final createdAt = _parseTrackingDate(event['created_at']);
+
+    final color = _trackingEventColor(status);
+
+    final icon = _trackingEventIcon(status);
+
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 34,
+            child: Column(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: color.withValues(alpha: 0.4),
+                      width: 1.3,
+                    ),
+                  ),
+                  child: Icon(icon, color: color, size: 17),
+                ),
+
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      color: Colors.grey.shade200,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          const SizedBox(width: 12),
+
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 4 : 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.poppins(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: _brandGreenDark,
+                    ),
+                  ),
+
+                  if (description.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+
+                  if (createdAt != null) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.access_time_rounded,
+                          size: 12,
+                          color: Colors.grey.shade500,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          DateFormat(
+                            'MMM d, yyyy • h:mm a',
+                          ).format(createdAt.toLocal()),
+                          style: GoogleFonts.poppins(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =====================================================
+  // TRACKING DATE PARSER
+  // =====================================================
+
+  DateTime? _parseTrackingDate(dynamic value) {
+    if (value == null) return null;
+
+    try {
+      return DateTime.parse(value.toString());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // =====================================================
+  // TRACKING EVENT COLORS
+  // =====================================================
+
+  Color _trackingEventColor(String status) {
+    switch (status.toLowerCase().trim()) {
+      case 'pending':
+        return Colors.orange;
+
+      case 'processing':
+        return Colors.blue;
+
+      case 'ready for pickup':
+      case 'ready for release':
+        return Colors.deepPurple;
+
+      case 'completed':
+        return Colors.green;
+
+      case 'rejected':
+        return Colors.red;
+
+      default:
+        return _brandGreen;
+    }
+  }
+
+  // =====================================================
+  // TRACKING EVENT ICONS
+  // =====================================================
+
+  IconData _trackingEventIcon(String status) {
+    switch (status.toLowerCase().trim()) {
+      case 'pending':
+        return Icons.receipt_long_rounded;
+
+      case 'processing':
+        return Icons.autorenew_rounded;
+
+      case 'ready for pickup':
+      case 'ready for release':
+        return Icons.inventory_2_rounded;
+
+      case 'completed':
+        return Icons.check_circle_rounded;
+
+      case 'rejected':
+        return Icons.cancel_rounded;
+
+      default:
+        return Icons.update_rounded;
+    }
+  }
+
+  // =====================================================
+  // NO TRACKING HISTORY
+  // =====================================================
+
+  Widget _buildNoTrackingHistory(DocumentRequest req) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.hourglass_empty_rounded,
+            size: 36,
+            color: Colors.grey.shade500,
+          ),
+
+          const SizedBox(height: 10),
+
+          Text(
+            'No tracking updates yet',
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: _brandGreenDark,
+            ),
+          ),
+
+          const SizedBox(height: 5),
+
+          Text(
+            'Your request is currently ${req.status}. '
+            'Tracking updates will appear here when the Registrar updates your request.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontSize: 11,
+              color: Colors.grey.shade600,
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          Text(
+            'Request submitted: ${DateFormat('MMM d, yyyy • h:mm a').format(req.createdAt.toLocal())}',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontSize: 10,
+              color: Colors.grey.shade500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =====================================================
+  // TRACKING ERROR
+  // =====================================================
+
+  Widget _buildTrackingError() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.orange.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.orange.shade200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.wifi_off_rounded, color: Colors.orange),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Unable to load live tracking updates. '
+              'Please check your connection or try again later.',
+              style: GoogleFonts.poppins(
+                fontSize: 11,
+                color: Colors.orange.shade900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =====================================================
   // PAYMENT STATUS COLOR
   // =====================================================
 
@@ -820,367 +1215,6 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
   }
 
   // =====================================================
-  // REQUEST TRACKING TIMELINE
-  // =====================================================
-
-  Widget _buildTrackingTimeline(DocumentRequest req) {
-    final status = req.status.toLowerCase().trim();
-
-    final isPending = status == 'pending';
-    final isProcessing = status == 'processing';
-    final isReady = status == 'ready for pickup';
-    final isCompleted = status == 'completed';
-    final isRejected = status == 'rejected';
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // TITLE
-          Row(
-            children: [
-              const Icon(Icons.timeline_rounded, color: _brandGreen, size: 22),
-              const SizedBox(width: 10),
-              Text(
-                'Request Progress',
-                style: GoogleFonts.poppins(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: _brandGreenDark,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 18),
-
-          // CURRENT STATUS MESSAGE
-          if (isPending)
-            _buildTimelineMessage(
-              icon: Icons.hourglass_top_rounded,
-              title: 'Waiting for Registrar',
-              message:
-                  'Your request has been submitted and is waiting for registrar review.',
-              color: Colors.orange,
-            ),
-
-          if (isProcessing)
-            _buildTimelineMessage(
-              icon: Icons.autorenew_rounded,
-              title: 'Request Processing',
-              message:
-                  'The registrar is currently processing your document request.',
-              color: Colors.blue,
-            ),
-
-          if (isReady)
-            _buildTimelineMessage(
-              icon: Icons.inventory_2_rounded,
-              title: 'Ready for Pickup',
-              message:
-                  'Your document is ready. Please follow the registrar instructions for collection.',
-              color: Colors.deepPurple,
-            ),
-
-          if (isCompleted)
-            _buildTimelineMessage(
-              icon: Icons.check_circle_rounded,
-              title: 'Request Completed',
-              message: 'Your document request has been marked as completed.',
-              color: Colors.green,
-            ),
-
-          if (isRejected)
-            _buildTimelineMessage(
-              icon: Icons.cancel_rounded,
-              title: 'Request Rejected',
-              message:
-                  'Your request was rejected. Please review the registrar remarks or contact the Registrar Office.',
-              color: Colors.red,
-            ),
-
-          const SizedBox(height: 22),
-
-          // SUBMITTED
-          _buildTimelineStep(
-            title: 'Request Submitted',
-            description: 'Your document request was successfully submitted.',
-            date: req.createdAt,
-            isCompleted: true,
-            isCurrent: false,
-            isLast: false,
-          ),
-
-          if (isRejected) ...[
-            _buildTimelineStep(
-              title: 'Request Rejected',
-              description: 'The registrar rejected this document request.',
-              date: null,
-              isCompleted: false,
-              isCurrent: true,
-              isLast: true,
-              color: Colors.red,
-            ),
-          ] else ...[
-            // REGISTRAR REVIEW
-            _buildTimelineStep(
-              title: 'Registrar Review',
-              description: isPending
-                  ? 'Waiting for the registrar to review your request.'
-                  : 'Your request has moved beyond the review stage.',
-              date: null,
-              isCompleted: isProcessing || isReady || isCompleted,
-              isCurrent: isPending,
-              isLast: false,
-            ),
-
-            // PROCESSING
-            _buildTimelineStep(
-              title: 'Processing',
-              description: 'The registrar prepares your requested document.',
-              date: req.processedAt,
-              isCompleted: isReady || isCompleted,
-              isCurrent: isProcessing,
-              isLast: false,
-            ),
-
-            // READY FOR PICKUP
-            _buildTimelineStep(
-              title: 'Ready for Pickup',
-              description: 'Your document is ready for collection.',
-              date: null,
-              isCompleted: isCompleted,
-              isCurrent: isReady,
-              isLast: false,
-            ),
-
-            // COMPLETED
-            _buildTimelineStep(
-              title: 'Completed',
-              description: 'Your document request has been completed.',
-              date: req.releasedAt,
-              isCompleted: isCompleted,
-              isCurrent: false,
-              isLast: true,
-            ),
-          ],
-
-          const SizedBox(height: 4),
-
-          Text(
-            'Dates are displayed only when recorded by the system.',
-            style: GoogleFonts.poppins(
-              fontSize: 10,
-              color: Colors.grey.shade500,
-              fontStyle: FontStyle.italic,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =====================================================
-  // TIMELINE STEP
-  // =====================================================
-
-  Widget _buildTimelineStep({
-    required String title,
-    required String description,
-    required DateTime? date,
-    required bool isCompleted,
-    required bool isCurrent,
-    required bool isLast,
-    Color? color,
-  }) {
-    final stepColor =
-        color ??
-        (isCompleted
-            ? Colors.green
-            : isCurrent
-            ? _brandGreen
-            : Colors.grey.shade400);
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 28,
-            child: Column(
-              children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isCompleted
-                        ? Colors.green
-                        : isCurrent
-                        ? _brandGreen.withValues(alpha: 0.12)
-                        : Colors.grey.shade100,
-                    border: Border.all(color: stepColor, width: 1.5),
-                  ),
-                  child: Icon(
-                    isCompleted
-                        ? Icons.check_rounded
-                        : isCurrent
-                        ? Icons.circle
-                        : Icons.circle_outlined,
-                    size: isCurrent ? 10 : 16,
-                    color: isCompleted ? Colors.white : stepColor,
-                  ),
-                ),
-
-                if (!isLast)
-                  Expanded(
-                    child: Container(
-                      width: 2,
-                      margin: const EdgeInsets.symmetric(vertical: 3),
-                      color: isCompleted
-                          ? Colors.green.shade300
-                          : Colors.grey.shade200,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.poppins(
-                      fontSize: 13,
-                      fontWeight: isCompleted || isCurrent
-                          ? FontWeight.bold
-                          : FontWeight.w500,
-                      color: isCompleted || isCurrent
-                          ? _brandGreenDark
-                          : Colors.grey.shade600,
-                    ),
-                  ),
-
-                  const SizedBox(height: 3),
-
-                  Text(
-                    description,
-                    style: GoogleFonts.poppins(
-                      fontSize: 11,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-
-                  if (date != null) ...[
-                    const SizedBox(height: 5),
-
-                    Text(
-                      DateFormat('MMM d, yyyy • h:mm a').format(date.toLocal()),
-                      style: GoogleFonts.poppins(
-                        fontSize: 10,
-                        color: Colors.green.shade700,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-
-                  if (isCurrent) ...[
-                    const SizedBox(height: 5),
-
-                    Text(
-                      'CURRENT STAGE',
-                      style: GoogleFonts.poppins(
-                        fontSize: 9,
-                        color: _brandGreen,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =====================================================
-  // TIMELINE MESSAGE
-  // =====================================================
-
-  Widget _buildTimelineMessage({
-    required IconData icon,
-    required String title,
-    required String message,
-    required Color color,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 22),
-
-          const SizedBox(width: 10),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                  ),
-                ),
-
-                const SizedBox(height: 3),
-
-                Text(
-                  message,
-                  style: GoogleFonts.poppins(
-                    fontSize: 11,
-                    color: Colors.grey.shade700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // =====================================================
   // INFORMATION CARD
   // =====================================================
 
@@ -1202,9 +1236,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: _brandGreen, size: 21),
-
           const SizedBox(width: 10),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1217,9 +1249,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                     color: _brandGreenDark,
                   ),
                 ),
-
                 const SizedBox(height: 5),
-
                 Text(
                   description,
                   style: GoogleFonts.poppins(
@@ -1256,9 +1286,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
       child: Row(
         children: [
           Icon(icon, size: 20, color: color ?? _brandGreen),
-
           const SizedBox(width: 12),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1270,9 +1298,7 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                     color: Colors.grey[600],
                   ),
                 ),
-
                 const SizedBox(height: 2),
-
                 Text(
                   value,
                   style: GoogleFonts.poppins(

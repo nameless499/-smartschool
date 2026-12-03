@@ -33,9 +33,13 @@ import '../screens/chatbot/chatbot_screen.dart';
 import '../screens/scanner/scanner_screen.dart';
 import '../screens/scanner/scan_preview_screen.dart';
 import '../screens/scanner/extracted_data_screen.dart';
+
 import '../screens/requests/document_request_screen.dart';
 import '../screens/requests/request_status_screen.dart';
+
 import '../screens/payments/payment_screen.dart';
+import '../screens/payments/payment_monitoring_screen.dart';
+
 import '../screens/documents/released_documents_screen.dart';
 import '../screens/profile/profile_screen.dart';
 
@@ -70,6 +74,9 @@ class AppRoutes {
   static const String scanner = '/registrar/scanner';
   static const String scannerPreview = '/registrar/scanner/preview';
   static const String scannerExtract = '/registrar/scanner/extract';
+
+  // SHARED STAFF
+  static const String paymentMonitoring = '/staff/payment-monitoring';
 
   // ADMIN
   static const String adminDashboard = '/admin';
@@ -150,6 +157,11 @@ class AppRoutes {
         if (isStaffVerified && path == verifyStaff) {
           return role == 'admin' ? adminDashboard : registrarDashboard;
         }
+      }
+
+      // PAYMENT MONITORING: ADMIN AND REGISTRAR ONLY
+      if (path == paymentMonitoring && role != 'admin' && role != 'registrar') {
+        return _defaultRouteForRole(role);
       }
 
       // REGISTRAR ROUTE PROTECTION
@@ -247,6 +259,13 @@ class AppRoutes {
         path: verifyStaff,
         name: 'verifyStaff',
         builder: (context, state) => const VerifyStaffScreen(),
+      ),
+
+      // SHARED STAFF PAYMENT MONITORING
+      GoRoute(
+        path: paymentMonitoring,
+        name: 'paymentMonitoring',
+        builder: (context, state) => const PaymentMonitoringScreen(),
       ),
 
       // REGISTRAR

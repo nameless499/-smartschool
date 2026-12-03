@@ -194,6 +194,17 @@ class _AppDrawerState extends State<AppDrawer> {
                     context.go(AppRoutes.documentProcessing);
                   },
                 ),
+
+                // PAYMENT MONITORING
+                _item(
+                  icon: Icons.payments_outlined,
+                  label: 'Payment Monitoring',
+                  active: currentPath == AppRoutes.paymentMonitoring,
+                  onTap: () {
+                    _closeDrawerIfNeeded(context);
+                    context.go(AppRoutes.paymentMonitoring);
+                  },
+                ),
               ],
 
               // ADMIN MENU
@@ -220,7 +231,6 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
 
-                // NEW: DOCUMENT MANAGEMENT
                 _item(
                   icon: Icons.library_books_outlined,
                   label: 'Document Management',
@@ -228,6 +238,16 @@ class _AppDrawerState extends State<AppDrawer> {
                   onTap: () {
                     _closeDrawerIfNeeded(context);
                     context.go(AppRoutes.adminDocumentManagement);
+                  },
+                ),
+
+                _item(
+                  icon: Icons.payments_outlined,
+                  label: 'Payment Monitoring',
+                  active: currentPath == AppRoutes.paymentMonitoring,
+                  onTap: () {
+                    _closeDrawerIfNeeded(context);
+                    context.go(AppRoutes.paymentMonitoring);
                   },
                 ),
 

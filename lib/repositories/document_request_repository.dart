@@ -39,6 +39,33 @@ class DocumentRequestRepository {
         .toList();
   }
 
+  // ============================================================
+  // REQUEST TRACKING (SHOPEE-STYLE)
+  // ============================================================
+
+  /// Retrieves the actual tracking history for one document request.
+  Future<List<Map<String, dynamic>>> getRequestTracking(
+    String requestId,
+  ) async {
+    final response = await _client
+        .from('document_request_tracking')
+        .select()
+        .eq('request_id', requestId)
+        .order('created_at', ascending: true);
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  /// Listens for new tracking records through Supabase Realtime.
+  /// Updates automatically when a new tracking event is inserted.
+  Stream<List<Map<String, dynamic>>> streamRequestTracking(String requestId) {
+    return _client
+        .from('document_request_tracking')
+        .stream(primaryKey: ['id'])
+        .eq('request_id', requestId)
+        .order('created_at', ascending: true);
+  }
+
   Future<List<DocumentRequest>> getStudentReleasedDocuments(
     String studentEmail,
   ) async {
@@ -250,17 +277,16 @@ class DocumentRequestRepository {
   }
 
   Future<void> updateRequestStatus(String requestId, String status) async {
-    final updates = <String, dynamic>{
-      'status': status,
-      'updated_at': DateTime.now().toIso8601String(),
-    };
+    final now = DateTime.now().toIso8601String();
+
+    final updates = <String, dynamic>{'status': status, 'updated_at': now};
 
     if (status == 'Processing') {
-      updates['processed_at'] = DateTime.now().toIso8601String();
+      updates['processed_at'] = now;
     }
 
     if (status == 'Completed') {
-      updates['released_at'] = DateTime.now().toIso8601String();
+      updates['released_at'] = now;
     }
 
     final response = await _client
