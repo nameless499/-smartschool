@@ -1,0 +1,124 @@
+Folder PATH listing for volume Acer
+Volume serial number is B6C2-A8BC
+C:\USERS\MARKJ\SMARTSCHOOL\LIB
+¦   app.dart
+¦   main.dart
+¦   
++---config
+¦       constants.dart
+¦       supabase_config.dart
+¦       
++---models
+¦       document_request.dart
+¦       document_type.dart
+¦       notification_model.dart
+¦       parsed_student_data.dart
+¦       payment.dart
+¦       profile_model.dart
+¦       request_requirement.dart
+¦       student_model.dart
+¦       
++---providers
+¦       auth_provider.dart
+¦       theme_provider.dart
+¦       
++---repositories
+¦       document_request_repository.dart
+¦       document_type_repository.dart
+¦       notification_repository.dart
+¦       payment_repository.dart
+¦       requirement_repository.dart
+¦       student_repository.dart
+¦       
++---routes
+¦       app_routes.dart
+¦       
++---screens
+¦   +---admin
+¦   ¦       admin_dashboard.dart
+¦   ¦       admin_student_requests_screen.dart
+¦   ¦       chatbot_knowledge_screen.dart
+¦   ¦       document_management_screen.dart
+¦   ¦       user_management_screen.dart
+¦   ¦       
+¦   +---auth
+¦   ¦       change_password_screen.dart
+¦   ¦       forgot_password_screen.dart
+¦   ¦       login_screen.dart
+¦   ¦       register_screen.dart
+¦   ¦       
+¦   +---chatbot
+¦   ¦       chatbot_screen.dart
+¦   ¦       floating_chatbot.dart
+¦   ¦       
+¦   +---documents
+¦   ¦       released_documents_screen.dart
+¦   ¦       
+¦   +---landing
+¦   ¦       landing_screen.dart
+¦   ¦       
+¦   +---notifications
+¦   ¦       notification_screen.dart
+¦   ¦       
+¦   +---payments
+¦   ¦       payment_screen.dart
+¦   ¦       
+¦   +---profile
+¦   ¦       profile_screen.dart
+¦   ¦       
+¦   +---registrar
+¦   ¦       document_processing_screen.dart
+¦   ¦       registrar_dashboard.dart
+¦   ¦       request_detail_screen.dart
+¦   ¦       student_detail_screen.dart
+¦   ¦       student_records_screen.dart
+¦   ¦       verify_staff_screen.dart
+¦   ¦       
+¦   +---requests
+¦   ¦       document_request_screen.dart
+¦   ¦       request_status_screen.dart
+¦   ¦       submit_requirements_screen.dart
+¦   ¦       
+¦   +---scanner
+¦   ¦       extracted_data_screen.dart
+¦   ¦       scanner_screen.dart
+¦   ¦       scan_preview_screen.dart
+¦   ¦       
+¦   +---student
+¦           student_dashboard.dart
+¦           student_profile.dart
+¦           verify_student_id_screen.dart
+¦           
++---services
+¦       auth_service.dart
+¦       chatbot_service.dart
+¦       embedding_service.dart
+¦       enrollment_parser_service.dart
+¦       knowledge_migration_service.dart
+¦       notification_service.dart
+¦       ocr_service.dart
+¦       ocr_service_factory.dart
+¦       ocr_service_mobile.dart
+¦       ocr_service_web.dart
+¦       parser_service.dart
+¦       storage_service.dart
+¦       supabase_service.dart
+¦       
++---theme
+¦       app_theme.dart
+¦       
++---utils
+¦       breakpoints.dart
+¦       
++---widgets
+        app_drawer.dart
+        app_drawer_menu_button.dart
+        blurred_background.dart
+        bottom_nav_bar.dart
+        debug_role_switcher.dart
+        demo_google_play_checkout.dart
+        notification_bell.dart
+        requirements_section.dart
+        responsive_layout.dart
+        student_bottom_nav_bar.dart
+        

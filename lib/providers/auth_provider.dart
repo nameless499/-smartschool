@@ -1,7 +1,9 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../services/auth_service.dart'; // 👈 CRITICAL: Must match your folder
+
+import '../services/auth_service.dart';
 import '../models/profile_model.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -9,45 +11,92 @@ class AuthProvider extends ChangeNotifier {
 
   Session? _session;
   ProfileModel? _profile;
+
   bool _isLoading = false;
   String? _error;
 
   bool _isVerified = false;
   bool _staffVerified = false;
+
   String? _staffPosition;
   Map<String, dynamic>? _verifiedStudent;
 
   Session? get session => _session;
   ProfileModel? get profile => _profile;
+
   bool get isLoading => _isLoading;
   String? get error => _error;
+
   bool get isAuthenticated => _session != null;
   String? get role => _profile?.role;
 
   bool get isVerified => _isVerified;
   bool get isStaffVerified => _staffVerified;
+
   String? get staffPosition => _staffPosition;
+
   Map<String, dynamic>? get verifiedStudent => _verifiedStudent;
+
   String? get verifiedStudentId => _verifiedStudent?['student_id'] as String?;
 
   AuthProvider() {
     _init();
   }
 
-  Future<void> _init() async {
-    _session = _authService.currentSession;
-    if (_session != null) {
-      await loadProfile();
+  String _friendlyError(Object error) {
+    if (error is AuthException) {
+      final message = error.message.toLowerCase();
+
+      if (message.contains('invalid login credentials')) {
+        return 'Incorrect email/student ID or password.';
+      }
+
+      if (message.contains('email not confirmed')) {
+        return 'Please verify your email before logging in.';
+      }
+
+      if (message.contains('network') || message.contains('connection')) {
+        return 'Connection problem. Please check your internet.';
+      }
+
+      return 'Authentication failed. Please try again.';
     }
+
+    final message = error.toString().replaceFirst('Exception: ', '');
+
+    if (message.contains('SocketException') ||
+        message.toLowerCase().contains('network')) {
+      return 'Connection problem. Please check your internet.';
+    }
+
+    return message;
+  }
+
+  void _clearVerification() {
     _isVerified = false;
     _staffVerified = false;
     _staffPosition = null;
     _verifiedStudent = null;
+  }
+
+  Future<void> _init() async {
+    _session = _authService.currentSession;
+
+    if (_session != null) {
+      await loadProfile();
+    }
+
+    if (_session == null) {
+      _profile = null;
+    }
+
+    _clearVerification();
     notifyListeners();
   }
 
   Future<void> loadProfile() async {
     if (_session == null) return;
+
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -55,14 +104,25 @@ class AuthProvider extends ChangeNotifier {
     try {
       _profile = await _authService.getCurrentProfile();
     } catch (e) {
-      _error = e.toString();
+      _profile = null;
+      _error = _friendlyError(e);
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
+  Future<void> refreshProfile() async {
+    await loadProfile();
+  }
+
   Future<void> uploadAvatar(Uint8List bytes, String extension) async {
+    if (_session == null) {
+      _error = 'Please log in first.';
+      notifyListeners();
+      return;
+    }
+
     _isLoading = true;
     _error = null;
     notifyListeners();
@@ -71,7 +131,7 @@ class AuthProvider extends ChangeNotifier {
       await _authService.updateAvatar(bytes, extension);
       await loadProfile();
     } catch (e) {
-      _error = e.toString();
+      _error = _friendlyError(e);
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -80,7 +140,13 @@ class AuthProvider extends ChangeNotifier {
 
   Future<bool> verifyStaff(String employeeId) async {
     if (_profile == null) {
-      _error = 'No profile found';
+      _error = 'No profile found. Please log in again.';
+      notifyListeners();
+      return false;
+    }
+
+    if (employeeId.trim().isEmpty) {
+      _error = 'Please enter your employee ID.';
       notifyListeners();
       return false;
     }
@@ -90,17 +156,13 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final supabase = Supabase.instance.client;
       final userRole = _profile!.role ?? '';
 
       if (userRole != 'registrar' && userRole != 'admin') {
-        _error = 'This account is not a staff account.';
-        _isLoading = false;
-        notifyListeners();
-        return false;
+        throw Exception('This account is not authorized as staff.');
       }
 
-      final response = await supabase.rpc(
+      final response = await Supabase.instance.client.rpc(
         'verify_staff',
         params: {
           'p_employee_id': employeeId.trim().toUpperCase(),
@@ -108,41 +170,53 @@ class AuthProvider extends ChangeNotifier {
         },
       );
 
-      if (response == null || (response as List).isEmpty) {
-        _error = 'Employee ID not found.';
-        _isLoading = false;
-        notifyListeners();
-        return false;
+      if (response is! List || response.isEmpty) {
+        throw Exception('Employee ID not found.');
       }
 
-      final staff = (response as List).first as Map<String, dynamic>;
-      final staffPosition = staff['job_position'] as String? ?? '';
-      final staffEmail = (staff['email'] as String).trim().toLowerCase();
-      final myEmail = (_profile!.email).trim().toLowerCase();
+      final first = response.first;
+
+      if (first is! Map) {
+        throw Exception('Invalid staff verification response.');
+      }
+
+      final staff = Map<String, dynamic>.from(first);
+
+      final staffEmail = staff['email']?.toString().trim().toLowerCase();
+      final myEmail = _profile!.email.trim().toLowerCase();
+
+      if (staffEmail == null || staffEmail.isEmpty) {
+        throw Exception('Staff record has no registered email.');
+      }
 
       if (staffEmail != myEmail) {
-        _error = 'Employee ID does not match your account email.';
-        _isLoading = false;
-        notifyListeners();
-        return false;
+        throw Exception('Employee ID does not match your account email.');
       }
 
-      _staffPosition = staffPosition;
+      _staffPosition = staff['job_position']?.toString();
       _staffVerified = true;
-      _isLoading = false;
-      notifyListeners();
+
       return true;
     } catch (e) {
-      _error = 'Verification failed: $e';
+      _staffVerified = false;
+      _staffPosition = null;
+      _error = _friendlyError(e);
+      return false;
+    } finally {
       _isLoading = false;
       notifyListeners();
-      return false;
     }
   }
 
   Future<bool> verifyStudentId(String studentId) async {
     if (_profile == null) {
-      _error = 'No profile found';
+      _error = 'No profile found. Please log in again.';
+      notifyListeners();
+      return false;
+    }
+
+    if (studentId.trim().isEmpty) {
+      _error = 'Please enter your student ID.';
       notifyListeners();
       return false;
     }
@@ -152,58 +226,64 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final supabase = Supabase.instance.client;
-
-      final response = await supabase.rpc(
+      final response = await Supabase.instance.client.rpc(
         'verify_student_id',
         params: {'p_student_id': studentId.trim()},
       );
 
-      if (response == null || (response as List).isEmpty) {
-        _error = 'Student ID not found in Medina College records.';
-        _isLoading = false;
-        notifyListeners();
-        return false;
+      if (response is! List || response.isEmpty) {
+        throw Exception('Student ID not found in Medina College records.');
       }
 
-      final student = (response as List).first as Map<String, dynamic>;
+      final first = response.first;
+
+      if (first is! Map) {
+        throw Exception('Invalid student verification response.');
+      }
+
+      final student = Map<String, dynamic>.from(first);
+
       final enteredName = _profile!.fullName.trim().toLowerCase();
-      final recordName = (student['full_name'] as String).trim().toLowerCase();
+      final recordName =
+          student['full_name']?.toString().trim().toLowerCase() ?? '';
+
+      if (recordName.isEmpty) {
+        throw Exception('Student record has no registered name.');
+      }
 
       final enteredParts = enteredName.split(RegExp(r'\s+'));
       final recordParts = recordName.split(RegExp(r'\s+'));
 
-      final enteredFirst = enteredParts.isNotEmpty ? enteredParts.first : '';
+      final enteredFirst = enteredParts.first;
       final enteredLast = enteredParts.length > 1 ? enteredParts.last : '';
-      final recordFirst = recordParts.isNotEmpty ? recordParts.first : '';
+
+      final recordFirst = recordParts.first;
       final recordLast = recordParts.length > 1 ? recordParts.last : '';
 
       if (enteredFirst != recordFirst || enteredLast != recordLast) {
-        _error =
-            'Student ID found but the name does not match.\n'
-            'Your name: ${_profile!.fullName}\n'
-            'Record on file: ${student['full_name']}';
-        _isLoading = false;
-        notifyListeners();
-        return false;
+        throw Exception(
+          'Student ID was found, but the name does not match your profile. '
+          'Please contact the Registrar for assistance.',
+        );
       }
 
       _verifiedStudent = student;
       _isVerified = true;
-      _isLoading = false;
-      notifyListeners();
+
       return true;
     } catch (e) {
-      _error = 'Verification failed: $e';
+      _verifiedStudent = null;
+      _isVerified = false;
+      _error = _friendlyError(e);
+      return false;
+    } finally {
       _isLoading = false;
       notifyListeners();
-      return false;
     }
   }
 
-  // ============================================================
   // AUTHENTICATION
-  // ============================================================
+
   Future<void> signUp({
     required String studentId,
     required String email,
@@ -224,17 +304,23 @@ class AuthProvider extends ChangeNotifier {
         role: role,
       );
 
-      _isVerified = false;
-      _staffVerified = false;
-      _verifiedStudent = null;
+      _profile = null;
+      _clearVerification();
 
       if (_session == null) {
-        throw Exception('VERIFY_EMAIL');
+        _error =
+            'Registration successful. Please check your email to verify your account.';
+        return;
       }
 
       await loadProfile();
+
+      if (_profile == null) {
+        _error ??=
+            'Your account was created, but your profile could not be loaded.';
+      }
     } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '');
+      _error = _friendlyError(e);
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -250,19 +336,25 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      _profile = null;
+      _clearVerification();
+
       _session = await _authService.signIn(
         identifier: identifier,
         password: password,
       );
 
-      _isVerified = false;
-      _staffVerified = false;
-      _staffPosition = null;
-      _verifiedStudent = null;
-
       await loadProfile();
+
+      if (_profile == null) {
+        _error ??=
+            'Login succeeded, but your account profile could not be loaded. Please contact the administrator.';
+      }
     } catch (e) {
-      _error = e.toString();
+      _session = null;
+      _profile = null;
+      _clearVerification();
+      _error = _friendlyError(e);
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -276,14 +368,12 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       await _authService.signOut();
+
       _session = null;
       _profile = null;
-      _isVerified = false;
-      _staffVerified = false;
-      _staffPosition = null;
-      _verifiedStudent = null;
+      _clearVerification();
     } catch (e) {
-      _error = e.toString();
+      _error = _friendlyError(e);
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -298,14 +388,10 @@ class AuthProvider extends ChangeNotifier {
     try {
       await _authService.resetPassword(identifier);
     } catch (e) {
-      _error = e.toString();
+      _error = _friendlyError(e);
     } finally {
       _isLoading = false;
       notifyListeners();
     }
-  }
-
-  Future<void> refreshProfile() async {
-    await loadProfile();
   }
 }

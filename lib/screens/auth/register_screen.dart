@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../providers/auth_provider.dart';
 import '../../routes/app_routes.dart';
 
@@ -38,135 +39,224 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _submit() async {
+  // =========================================================
+  // STUDENT REGISTRATION
+  // =========================================================
+
+  Future<void> _submit() async {
+    if (_isVerifying) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isVerifying = true);
+
     final supabase = Supabase.instance.client;
     final studentId = _studentIdController.text.trim();
 
     try {
-      // 1. Verify if the Student ID exists in the Registrar's database
-      final studentRecord = await supabase
-          .from('students')
-          .select('student_id')
-          .eq('student_id', studentId)
-          .maybeSingle();
+      // 1. Verify student ID using the secure database function.
+      final response = await supabase.rpc(
+        'verify_student_id',
+        params: {'p_student_id': studentId},
+      );
 
-      if (studentRecord == null) {
+      if (response is! List || response.isEmpty) {
         throw Exception('Student ID not found. Please contact the Registrar.');
       }
 
-      // 2. Proceed with Supabase Auth Sign Up via AuthProvider
-      if (mounted) {
-        final authProvider = context.read<AuthProvider>();
+      final first = response.first;
 
-        await authProvider.signUp(
-          studentId: studentId,
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-          fullName: _fullNameController.text.trim(),
-          role: 'student',
-        );
-
-        // If the provider caught an error (like VERIFY_EMAIL), throw it to the catch block
-        if (authProvider.error != null) {
-          throw Exception(authProvider.error);
-        }
+      if (first is! Map) {
+        throw Exception('Invalid student verification response.');
       }
-    } catch (e) {
-      if (mounted) {
-        final errorMsg = e.toString().replaceAll('Exception: ', '');
 
-        if (errorMsg == 'VERIFY_EMAIL') {
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (_) => AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-              ),
-              title: Row(
-                children: [
-                  const Icon(Icons.mark_email_read_rounded, color: _brandGreen),
-                  const SizedBox(width: 8),
-                  Text(
+      final student = Map<String, dynamic>.from(first);
+
+      // 2. Compare the entered name with the registrar record.
+      final enteredName = _fullNameController.text.trim().toLowerCase();
+
+      final registeredName = (student['full_name'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+
+      if (registeredName.isEmpty) {
+        throw Exception(
+          'Student record has no registered name. '
+          'Please contact the Registrar.',
+        );
+      }
+
+      final enteredParts = enteredName.split(RegExp(r'\s+'));
+      final registeredParts = registeredName.split(RegExp(r'\s+'));
+
+      if (enteredParts.length < 2 || registeredParts.length < 2) {
+        throw Exception('Please enter your complete registered name.');
+      }
+
+      final firstNameMatches = enteredParts.first == registeredParts.first;
+
+      final lastNameMatches = enteredParts.last == registeredParts.last;
+
+      if (!firstNameMatches || !lastNameMatches) {
+        throw Exception(
+          'Your name does not match the student record. '
+          'Please contact the Registrar if your record needs correction.',
+        );
+      }
+
+      // 3. Create the student account.
+      if (!mounted) return;
+
+      final authProvider = context.read<AuthProvider>();
+
+      await authProvider.signUp(
+        studentId: studentId,
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        fullName: _fullNameController.text.trim(),
+        role: 'student',
+      );
+
+      if (authProvider.error != null) {
+        throw Exception(authProvider.error);
+      }
+
+      if (!mounted) return;
+
+      // 4. Handle email confirmation.
+      if (authProvider.session == null) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            title: Row(
+              children: [
+                const Icon(Icons.mark_email_read_rounded, color: _brandGreen),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
                     'Verify Your Email',
                     style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              content: Text(
-                'A verification link has been sent to your email address.\n\n'
-                '⚠️ If you used a FAKE email, you will NOT receive this link. You must contact the Registrar to reset your account.',
-                style: GoogleFonts.poppins(fontSize: 13),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    context.go(AppRoutes.login);
-                  },
-                  child: Text(
-                    'Okay, I understand',
-                    style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.bold,
-                      color: _brandGreen,
-                    ),
                   ),
                 ),
               ],
             ),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(errorMsg, style: GoogleFonts.poppins()),
-              backgroundColor: Colors.redAccent,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
+            content: Text(
+              'Your account has been created successfully. '
+              'Please check your email for the verification link '
+              'before signing in.',
+              style: GoogleFonts.poppins(fontSize: 13),
             ),
-          );
-        }
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  context.go(AppRoutes.login);
+                },
+                child: Text(
+                  'Okay, I understand',
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.bold,
+                    color: _brandGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      } else {
+        // Registration completed with an active session.
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Registration successful!',
+              style: GoogleFonts.poppins(),
+            ),
+            backgroundColor: _brandGreen,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+
+        context.go(AppRoutes.login);
       }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message, style: GoogleFonts.poppins()),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+
+      debugPrint('STUDENT VERIFICATION ERROR: ${e.message}');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Unable to verify your student record. '
+            'Please try again or contact the Registrar.',
+            style: GoogleFonts.poppins(),
+          ),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      final errorMsg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(errorMsg, style: GoogleFonts.poppins()),
+          backgroundColor: Colors.redAccent,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      );
     } finally {
-      if (mounted) setState(() => _isVerifying = false);
+      if (mounted) {
+        setState(() => _isVerifying = false);
+      }
     }
   }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
 
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final isLoading = authProvider.isLoading || _isVerifying;
 
-    // Responsive check for web/desktop shadow
     final isDesktop = MediaQuery.of(context).size.width > 800;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF3F7F5), // Soft aesthetic background
+      backgroundColor: const Color(0xFFF3F7F5),
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(
-          color: _brandGreen,
-        ), // Make back button visible
+        iconTheme: const IconThemeData(color: _brandGreen),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: () => context.go(AppRoutes.login),
+          onPressed: isLoading ? null : () => context.go(AppRoutes.login),
         ),
       ),
       body: Center(
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              24,
-              80,
-              24,
-              24,
-            ), // Top padding for AppBar
+            padding: const EdgeInsets.fromLTRB(24, 80, 24, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Container(
@@ -191,9 +281,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // ==========================================
-                      // 1. LOGO & HEADER
-                      // ==========================================
+                      // LOGO
                       Center(
                         child: Container(
                           padding: const EdgeInsets.all(12),
@@ -216,7 +304,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 20),
+
                       Text(
                         'Create Account',
                         style: GoogleFonts.poppins(
@@ -226,7 +316,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                         textAlign: TextAlign.center,
                       ),
+
                       const SizedBox(height: 6),
+
                       Text(
                         'Register with your verified Student ID',
                         style: GoogleFonts.poppins(
@@ -235,22 +327,26 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                         textAlign: TextAlign.center,
                       ),
+
                       const SizedBox(height: 32),
 
-                      // ==========================================
-                      // 2. INPUT FIELDS
-                      // ==========================================
+                      // FULL NAME
                       _buildTextField(
                         controller: _fullNameController,
                         label: 'Full Name',
                         hint: 'e.g., Alexandra Tolentino Castillo',
                         icon: Icons.person_outline_rounded,
-                        validator: (v) => v == null || v.trim().isEmpty
-                            ? 'Enter your full name'
-                            : null,
+                        validator: (v) {
+                          if (v == null || v.trim().isEmpty) {
+                            return 'Enter your full name';
+                          }
+                          return null;
+                        },
                       ),
+
                       const SizedBox(height: 16),
 
+                      // STUDENT ID
                       _buildTextField(
                         controller: _studentIdController,
                         label: 'Student ID',
@@ -258,15 +354,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         icon: Icons.badge_outlined,
                         keyboardType: TextInputType.number,
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty)
+                          if (v == null || v.trim().isEmpty) {
                             return 'Enter your Student ID';
-                          if (!RegExp(r'^\d{5,12}$').hasMatch(v.trim()))
+                          }
+
+                          if (!RegExp(r'^\d{5,12}$').hasMatch(v.trim())) {
                             return 'Student ID must be 5–12 digits';
+                          }
+
                           return null;
                         },
                       ),
+
                       const SizedBox(height: 16),
 
+                      // EMAIL
                       _buildTextField(
                         controller: _emailController,
                         label: 'Email Address',
@@ -274,20 +376,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
                         helperText:
-                            '⚠️ Use a REAL email. Fake emails cannot be recovered.',
+                            'Use a real email. Fake emails cannot be recovered.',
                         validator: (v) {
-                          if (v == null || v.trim().isEmpty)
+                          if (v == null || v.trim().isEmpty) {
                             return 'Enter your email';
+                          }
+
                           if (!RegExp(
                             r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
                           ).hasMatch(v.trim())) {
                             return 'Enter a valid email address';
                           }
+
                           return null;
                         },
                       ),
+
                       const SizedBox(height: 16),
 
+                      // PASSWORD
                       _buildTextField(
                         controller: _passwordController,
                         label: 'Password',
@@ -301,18 +408,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             size: 20,
                             color: Colors.grey.shade500,
                           ),
-                          onPressed: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscurePassword = !_obscurePassword;
+                            });
+                          },
                         ),
                         validator: (v) {
-                          if (v == null || v.isEmpty) return 'Enter a password';
-                          if (v.length < 6) return 'Minimum 6 characters';
+                          if (v == null || v.isEmpty) {
+                            return 'Enter a password';
+                          }
+
+                          if (v.length < 8) {
+                            return 'Minimum 8 characters';
+                          }
+
                           return null;
                         },
                       ),
+
                       const SizedBox(height: 16),
 
+                      // CONFIRM PASSWORD
                       _buildTextField(
                         controller: _confirmPasswordController,
                         label: 'Confirm Password',
@@ -326,23 +443,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             size: 20,
                             color: Colors.grey.shade500,
                           ),
-                          onPressed: () => setState(
-                            () => _obscureConfirm = !_obscureConfirm,
-                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscureConfirm = !_obscureConfirm;
+                            });
+                          },
                         ),
                         validator: (v) {
-                          if (v == null || v.isEmpty)
+                          if (v == null || v.isEmpty) {
                             return 'Confirm your password';
-                          if (v != _passwordController.text)
+                          }
+
+                          if (v != _passwordController.text) {
                             return 'Passwords do not match';
+                          }
+
                           return null;
                         },
                       ),
+
                       const SizedBox(height: 32),
 
-                      // ==========================================
-                      // 3. SUBMIT BUTTON
-                      // ==========================================
+                      // SIGN UP BUTTON
                       SizedBox(
                         height: 56,
                         child: ElevatedButton(
@@ -374,11 +496,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                         ),
                       ),
+
                       const SizedBox(height: 24),
 
-                      // ==========================================
-                      // 4. FOOTER
-                      // ==========================================
+                      // FOOTER
                       Wrap(
                         alignment: WrapAlignment.center,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -392,7 +513,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ),
                           ),
                           TextButton(
-                            onPressed: () => context.go(AppRoutes.login),
+                            onPressed: isLoading
+                                ? null
+                                : () => context.go(AppRoutes.login),
                             style: TextButton.styleFrom(
                               foregroundColor: _brandGreen,
                               padding: EdgeInsets.zero,
@@ -419,7 +542,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  // Helper widget to keep the code clean and maintain the aesthetic
+  // =========================================================
+  // REUSABLE TEXT FIELD
+  // =========================================================
+
   Widget _buildTextField({
     required TextEditingController controller,
     required String label,
