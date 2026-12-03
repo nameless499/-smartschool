@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 
 import '../../models/document_request.dart';
 import '../../repositories/document_request_repository.dart';
-import '../../widgets/app_drawer.dart';
 
 class PaymentMonitoringScreen extends StatefulWidget {
   const PaymentMonitoringScreen({super.key});
@@ -67,12 +66,12 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
   }
 
   Future<void> _loadPayments() async {
-    if (mounted) {
-      setState(() {
-        _isLoading = true;
-        _error = null;
-      });
-    }
+    if (!mounted) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       final results = await _repository.getAllRequests();
@@ -1002,7 +1001,6 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: backgroundColor,
-      drawer: const AppDrawer(),
       appBar: AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
@@ -1024,20 +1022,7 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= 1000) {
-            return Row(
-              children: [
-                const AppDrawer(sidebarMode: true),
-                Expanded(child: _buildContent()),
-              ],
-            );
-          }
-
-          return _buildContent();
-        },
-      ),
+      body: _buildContent(),
     );
   }
 }
