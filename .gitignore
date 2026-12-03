@@ -55,3 +55,6 @@ firebase-adminsdk*.json
 
 # Supabase temporary files
 supabase/.temp/
+
+# Generated web files
+webapp/main.dart.js
