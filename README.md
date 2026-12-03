@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # smartschool
 
 A new Flutter project.
@@ -15,3 +16,10 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+=======
+# SmartSchool APK
+
+Official Android application downloads for Medina Ipil College.
+
+Download SmartSchool from the Releases section.
+>>>>>>> 5779fe9e18272f16357a4a5974559845b10e34d0
