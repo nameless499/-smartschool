@@ -1,0 +1,614 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+
+import '../../repositories/document_request_repository.dart';
+import '../../models/document_request.dart';
+import '../../widgets/app_drawer.dart';
+import '../../widgets/app_drawer_menu_button.dart';
+import '../../widgets/notification_bell.dart';
+import '../../routes/app_routes.dart';
+
+class DocumentProcessingScreen extends StatefulWidget {
+  const DocumentProcessingScreen({super.key});
+
+  @override
+  State<DocumentProcessingScreen> createState() =>
+      _DocumentProcessingScreenState();
+}
+
+class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
+  final DocumentRequestRepository _repo = DocumentRequestRepository();
+  final TextEditingController _searchController = TextEditingController();
+
+  List<DocumentRequest> _allRequests = [];
+  List<DocumentRequest> _filteredRequests = [];
+  bool _isLoading = true;
+
+  // Filters and sorting.
+  String _selectedFilter = 'Pending';
+  String _sortOption = 'Date (Newest)';
+
+  static const Color _brandGreen = Color(0xFF006633);
+  static const Color _brandGreenDark = Color(0xFF004D26);
+  static const Color _bgColor = Color(0xFFF3F7F5);
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.addListener(_filterAndSort);
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    _searchController.removeListener(_filterAndSort);
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    if (mounted) {
+      setState(() => _isLoading = true);
+    }
+
+    try {
+      final requests = await _repo.getAllRequests();
+
+      if (!mounted) return;
+
+      _allRequests = requests;
+      _filterAndSort();
+
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _isLoading = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error loading requests: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _filterAndSort() {
+    if (!mounted) return;
+
+    final query = _searchController.text.toLowerCase().trim();
+
+    // 1. Filter.
+    List<DocumentRequest> result = _allRequests.where((req) {
+      final matchesStatus =
+          _selectedFilter == 'All' ||
+          req.status.toLowerCase() == _selectedFilter.toLowerCase();
+
+      final matchesSearch =
+          req.studentName.toLowerCase().contains(query) ||
+          req.documentName.toLowerCase().contains(query) ||
+          req.requestNumber.toLowerCase().contains(query);
+
+      return matchesStatus && matchesSearch;
+    }).toList();
+
+    // 2. Sort.
+    switch (_sortOption) {
+      case 'Date (Newest)':
+        result.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        break;
+      case 'Date (Oldest)':
+        result.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        break;
+      case 'Document (A-Z)':
+        result.sort(
+          (a, b) => a.documentName.toLowerCase().compareTo(
+            b.documentName.toLowerCase(),
+          ),
+        );
+        break;
+      case 'Student (A-Z)':
+        result.sort(
+          (a, b) => a.studentName.toLowerCase().compareTo(
+            b.studentName.toLowerCase(),
+          ),
+        );
+        break;
+      case 'Status':
+        result.sort((a, b) => a.status.compareTo(b.status));
+        break;
+    }
+
+    setState(() {
+      _filteredRequests = result;
+    });
+  }
+
+  Color _statusColor(String status) {
+    switch (status.toLowerCase()) {
+      case 'pending':
+        return Colors.orange;
+      case 'processing':
+        return Colors.blue;
+      case 'ready for pickup':
+        return Colors.purple;
+      case 'completed':
+        return Colors.green;
+      case 'rejected':
+        return Colors.red;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  IconData _statusIcon(String status) {
+    switch (status.toLowerCase()) {
+      case 'pending':
+        return Icons.pending_actions_rounded;
+      case 'processing':
+        return Icons.autorenew_rounded;
+      case 'ready for pickup':
+        return Icons.shopping_bag_rounded;
+      case 'completed':
+        return Icons.check_circle_rounded;
+      case 'rejected':
+        return Icons.cancel_rounded;
+      default:
+        return Icons.info_rounded;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDesktop = MediaQuery.of(context).size.width > 800;
+
+    return Scaffold(
+      backgroundColor: _bgColor,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: isDesktop ? null : const AppDrawerMenuButton(),
+        title: Text(
+          'Process Requests',
+          style: GoogleFonts.poppins(
+            fontWeight: FontWeight.w600,
+            color: _brandGreenDark,
+          ),
+        ),
+        backgroundColor: _bgColor,
+        elevation: 0,
+        centerTitle: false,
+        iconTheme: const IconThemeData(color: _brandGreenDark),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Sort',
+            icon: const Icon(Icons.sort_rounded, color: _brandGreenDark),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            onSelected: (value) {
+              setState(() => _sortOption = value);
+              _filterAndSort();
+            },
+            itemBuilder: (context) => [
+              _buildSortItem('Date (Newest)'),
+              _buildSortItem('Date (Oldest)'),
+              _buildSortItem('Document (A-Z)'),
+              _buildSortItem('Student (A-Z)'),
+              _buildSortItem('Status'),
+            ],
+          ),
+          const NotificationBell(),
+          const SizedBox(width: 8),
+        ],
+      ),
+
+      // Mobile uses the standard drawer. Desktop uses the persistent overlay.
+      drawer: isDesktop ? null : const AppDrawer(),
+
+      body: SafeArea(
+        child: isDesktop
+            ? Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  // Main content keeps its position and width during hover.
+                  Positioned.fill(
+                    child: _buildRequestsContent(isDesktop: true),
+                  ),
+
+                  // Persistent desktop sidebar, layered above the content.
+                  const Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: AppDrawer(sidebarMode: true),
+                  ),
+                ],
+              )
+            : _buildRequestsContent(isDesktop: false),
+      ),
+    );
+  }
+
+  Widget _buildRequestsContent({required bool isDesktop}) {
+    return _isLoading
+        ? const Center(child: CircularProgressIndicator(color: _brandGreen))
+        : Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1100),
+              child: Column(
+                children: [
+                  // Search bar and filter chips.
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      isDesktop ? 100 : 24,
+                      16,
+                      24,
+                      8,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          controller: _searchController,
+                          style: GoogleFonts.poppins(fontSize: 14),
+                          decoration: InputDecoration(
+                            hintText: 'Search by name, document, or ref...',
+                            hintStyle: GoogleFonts.poppins(
+                              color: Colors.grey.shade400,
+                              fontSize: 13,
+                            ),
+                            prefixIcon: const Icon(
+                              Icons.search,
+                              color: _brandGreen,
+                              size: 22,
+                            ),
+                            suffixIcon: _searchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(
+                                      Icons.clear,
+                                      color: Colors.grey,
+                                    ),
+                                    onPressed: () => _searchController.clear(),
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: Colors.white,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide(
+                                color: Colors.grey.shade200,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(
+                                color: _brandGreen,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children:
+                                [
+                                  'Pending',
+                                  'Processing',
+                                  'Completed',
+                                  'All',
+                                ].map((filter) {
+                                  final isSelected = _selectedFilter == filter;
+
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      label: Text(
+                                        filter,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 12,
+                                          fontWeight: isSelected
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                          color: isSelected
+                                              ? Colors.white
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                      selected: isSelected,
+                                      selectedColor: _brandGreen,
+                                      backgroundColor: Colors.white,
+                                      side: BorderSide(
+                                        color: isSelected
+                                            ? _brandGreen
+                                            : Colors.grey.shade300,
+                                      ),
+                                      onSelected: (value) {
+                                        if (value) {
+                                          setState(() {
+                                            _selectedFilter = filter;
+                                          });
+                                          _filterAndSort();
+                                        }
+                                      },
+                                    ),
+                                  );
+                                }).toList(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Requests table.
+                  Expanded(
+                    child: _filteredRequests.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.search_off_rounded,
+                                  size: 64,
+                                  color: Colors.grey.shade300,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'No requests found.',
+                                  style: GoogleFonts.poppins(
+                                    color: Colors.grey.shade500,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _loadData,
+                            color: _brandGreen,
+                            child: ListView.builder(
+                              padding: EdgeInsets.fromLTRB(
+                                isDesktop ? 100 : 24,
+                                8,
+                                24,
+                                32,
+                              ),
+                              itemCount: _filteredRequests.length + 1,
+                              itemBuilder: (context, index) {
+                                if (index == 0) {
+                                  return _buildTableHeader();
+                                }
+
+                                return _buildRequestRow(
+                                  _filteredRequests[index - 1],
+                                  isDesktop,
+                                );
+                              },
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+  }
+
+  PopupMenuEntry<String> _buildSortItem(String option) {
+    final isSelected = _sortOption == option;
+
+    return PopupMenuItem<String>(
+      value: option,
+      child: Row(
+        children: [
+          if (isSelected)
+            const Icon(Icons.check_rounded, size: 18, color: _brandGreen)
+          else
+            const SizedBox(width: 18),
+          const SizedBox(width: 8),
+          Text(
+            option,
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // TABLE HEADER.
+  Widget _buildTableHeader() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 40),
+          const SizedBox(width: 12),
+          _buildHeaderText('Student / Document', flex: 3),
+          _buildHeaderText('Amount', flex: 2),
+          _buildHeaderText('Date', flex: 2),
+          _buildHeaderText('Status', flex: 2),
+          const SizedBox(width: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeaderText(String text, {required int flex}) {
+    return Expanded(
+      flex: flex,
+      child: Text(
+        text,
+        style: GoogleFonts.poppins(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: Colors.grey.shade600,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  // REQUEST TABLE ROW.
+  Widget _buildRequestRow(DocumentRequest req, bool isDesktop) {
+    final color = _statusColor(req.status);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => context.push(AppRoutes.requestDetail, extra: req),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.shade100),
+        ),
+        child: Row(
+          children: [
+            // Status icon.
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(_statusIcon(req.status), color: color, size: 20),
+            ),
+            const SizedBox(width: 12),
+
+            // Student name and document.
+            Expanded(
+              flex: 3,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    req.studentName,
+                    style: GoogleFonts.poppins(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: _brandGreenDark,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    req.documentName,
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      color: Colors.grey.shade600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+
+            // Amount.
+            if (isDesktop || MediaQuery.of(context).size.width > 500)
+              Expanded(
+                flex: 2,
+                child: Text(
+                  '₱${req.totalAmount.toStringAsFixed(2)}',
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: _brandGreenDark,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+
+            // Date.
+            Expanded(
+              flex: 2,
+              child: Text(
+                DateFormat('MMM d, yyyy').format(req.createdAt.toLocal()),
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  color: Colors.grey.shade600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+
+            // Status badge.
+            Expanded(
+              flex: 2,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      req.status.toUpperCase(),
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // Details arrow.
+            const SizedBox(
+              width: 24,
+              child: Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.grey,
+                size: 20,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

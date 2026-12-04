@@ -1,0 +1,1129 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../providers/auth_provider.dart';
+import '../../repositories/document_request_repository.dart';
+import '../../models/document_request.dart';
+import '../../models/document_type.dart';
+import '../../routes/app_routes.dart';
+
+class DocumentRequestScreen extends StatefulWidget {
+  const DocumentRequestScreen({super.key});
+
+  @override
+  State<DocumentRequestScreen> createState() => _DocumentRequestScreenState();
+}
+
+class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
+  final DocumentRequestRepository _repository = DocumentRequestRepository();
+
+  final ImagePicker _imagePicker = ImagePicker();
+
+  List<DocumentType> _documentTypes = [];
+
+  bool _isLoading = true;
+  String? _error;
+
+  DocumentType? _selectedType;
+
+  final TextEditingController _quantityController = TextEditingController(
+    text: '1',
+  );
+
+  final TextEditingController _purposeController = TextEditingController();
+
+  static const Color _brandGreen = Color(0xFF006633);
+  static const Color _brandGreenDark = Color(0xFF004D26);
+  static const Color _background = Color(0xFFF3F7F5);
+
+  // ============================================================
+  // INITIALIZATION
+  // ============================================================
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDocumentTypes();
+  }
+
+  @override
+  void dispose() {
+    _quantityController.dispose();
+    _purposeController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDocumentTypes() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final types = await _repository.getDocumentTypes();
+
+      if (!mounted) return;
+
+      setState(() {
+        _documentTypes = types;
+        _isLoading = false;
+
+        if (types.isNotEmpty && _selectedType == null) {
+          _selectedType = types.first;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = 'Failed to load document types: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  // ============================================================
+  // SUBMIT REQUEST
+  // ============================================================
+
+  Future<void> _submitRequest() async {
+    final profile = context.read<AuthProvider>().profile;
+
+    if (profile == null) {
+      _showMessage('Please log in again.', isError: true);
+      return;
+    }
+
+    if (_selectedType == null) {
+      _showMessage('Please select a document type.', isError: true);
+      return;
+    }
+
+    final quantity = int.tryParse(_quantityController.text);
+
+    if (quantity == null || quantity < 1) {
+      _showMessage('Please enter a valid quantity.', isError: true);
+      return;
+    }
+
+    // Validate required purpose.
+    final purpose = _purposeController.text.trim();
+
+    if (purpose.isEmpty) {
+      _showMessage(
+        'Purpose is required. Please enter a valid purpose.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (purpose.length < 5 || !RegExp(r'[a-zA-Z]').hasMatch(purpose)) {
+      _showMessage(
+        'Please enter a meaningful purpose with at least 5 characters.',
+        isError: true,
+      );
+      return;
+    }
+
+    if (purpose.length > 200) {
+      _showMessage('Purpose must not exceed 200 characters.', isError: true);
+      return;
+    }
+
+    final totalAmount = _selectedType!.basePrice * quantity;
+
+    final requestNumber = DocumentRequestRepository.generateRequestNumber();
+
+    final request = DocumentRequest(
+      id: '',
+      requestNumber: requestNumber,
+      studentId: profile.studentId,
+      studentName: profile.fullName,
+      studentEmail: profile.email,
+      documentTypeId: _selectedType!.id,
+      documentName: _selectedType!.name,
+      quantity: quantity,
+      unitPrice: _selectedType!.basePrice,
+      totalAmount: totalAmount,
+      purpose: purpose,
+      status: 'Pending',
+      paymentStatus: 'Unpaid',
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+
+    try {
+      setState(() => _isLoading = true);
+
+      final savedRequest = await _repository.createRequest(request);
+
+      if (!mounted) return;
+
+      setState(() => _isLoading = false);
+
+      final paymentSubmitted = await _showPaymentDialog(request: savedRequest);
+
+      if (!mounted) return;
+
+      if (paymentSubmitted == true) {
+        _showMessage(
+          'Payment receipt submitted! Waiting for registrar verification.',
+        );
+      } else {
+        _showMessage('Your request was saved. You can submit payment later.');
+      }
+
+      context.go(AppRoutes.requestStatus);
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _isLoading = false);
+
+      _showMessage('Error saving request: $e', isError: true);
+    }
+  }
+
+  // ============================================================
+  // PAYMENT DIALOG
+  // ============================================================
+
+  Future<bool?> _showPaymentDialog({required DocumentRequest request}) async {
+    String selectedMethod = 'GCash';
+    XFile? receiptFile;
+    String paymentReference = '';
+    bool uploading = false;
+
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Dialog(
+              backgroundColor: Colors.white,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 24,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 440,
+                  maxHeight: 720,
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: _brandGreen.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.account_balance_wallet_rounded,
+                              color: _brandGreen,
+                              size: 25,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Complete Payment',
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 18,
+                                    color: _brandGreenDark,
+                                  ),
+                                ),
+                                Text(
+                                  'SmartSchool Payment',
+                                  style: GoogleFonts.poppins(
+                                    color: Colors.grey.shade600,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: uploading
+                                ? null
+                                : () => Navigator.pop(dialogContext, false),
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      // Amount
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: _brandGreen,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'TOTAL AMOUNT',
+                              style: GoogleFonts.poppins(
+                                color: Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              '₱${request.totalAmount.toStringAsFixed(2)}',
+                              style: GoogleFonts.poppins(
+                                color: Colors.white,
+                                fontSize: 30,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              request.requestNumber,
+                              style: GoogleFonts.poppins(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 22),
+
+                      Text(
+                        'Choose Payment Method',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: _brandGreenDark,
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _paymentMethodButton(
+                              label: 'GCash',
+                              icon: Icons.account_balance_wallet,
+                              selected: selectedMethod == 'GCash',
+                              onTap: () {
+                                setDialogState(() {
+                                  selectedMethod = 'GCash';
+                                  receiptFile = null;
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _paymentMethodButton(
+                              label: 'Maya',
+                              icon: Icons.payment_rounded,
+                              selected: selectedMethod == 'Maya',
+                              onTap: () {
+                                setDialogState(() {
+                                  selectedMethod = 'Maya';
+                                  receiptFile = null;
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      Center(
+                        child: Text(
+                          '$selectedMethod School QR Code',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade50,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: Colors.grey.shade200),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 210,
+                              height: 210,
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.grey.shade200),
+                              ),
+                              child: Image.asset(
+                                selectedMethod == 'GCash'
+                                    ? 'assets/payment/gcash_qr.png'
+                                    : 'assets/payment/maya_qr.png',
+                                fit: BoxFit.contain,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.qr_code_2_rounded,
+                                        size: 65,
+                                        color: Colors.grey.shade400,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        'School QR not configured',
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 11,
+                                          color: Colors.grey.shade600,
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+
+                            const SizedBox(height: 12),
+
+                            Text(
+                              'Scan this QR code using your $selectedMethod app.',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontSize: 11,
+                                color: Colors.grey.shade700,
+                              ),
+                            ),
+
+                            const SizedBox(height: 5),
+
+                            Text(
+                              'Make sure the amount matches the total above.',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontSize: 10,
+                                color: Colors.grey.shade500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      Text(
+                        'Payment Reference Number (Optional)',
+                        style: GoogleFonts.poppins(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      TextFormField(
+                        initialValue: paymentReference,
+                        onChanged: (value) {
+                          paymentReference = value;
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'Enter transaction reference',
+                          prefixIcon: const Icon(Icons.receipt_long_rounded),
+                          filled: true,
+                          fillColor: Colors.grey.shade50,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: Colors.grey.shade200),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: Colors.grey.shade200),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      Text(
+                        'Upload Payment Receipt',
+                        style: GoogleFonts.poppins(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      InkWell(
+                        onTap: uploading
+                            ? null
+                            : () async {
+                                final file = await _imagePicker.pickImage(
+                                  source: ImageSource.gallery,
+                                  imageQuality: 85,
+                                );
+
+                                if (file != null) {
+                                  setDialogState(() {
+                                    receiptFile = file;
+                                  });
+                                }
+                              },
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade50,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: receiptFile != null
+                                  ? _brandGreen
+                                  : Colors.grey.shade300,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(
+                                receiptFile != null
+                                    ? Icons.check_circle_rounded
+                                    : Icons.cloud_upload_outlined,
+                                size: 34,
+                                color: receiptFile != null
+                                    ? _brandGreen
+                                    : Colors.grey.shade500,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                receiptFile != null
+                                    ? receiptFile!.name
+                                    : 'Choose Receipt Image',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                  color: receiptFile != null
+                                      ? _brandGreen
+                                      : Colors.grey.shade700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'JPG, PNG or WEBP • Maximum 5 MB',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10,
+                                  color: Colors.grey.shade500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                      if (receiptFile != null) ...[
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: uploading
+                                ? null
+                                : () {
+                                    setDialogState(() {
+                                      receiptFile = null;
+                                    });
+                                  },
+                            icon: const Icon(Icons.delete_outline, size: 17),
+                            label: const Text('Remove receipt'),
+                          ),
+                        ),
+                      ],
+
+                      const SizedBox(height: 20),
+
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: ElevatedButton(
+                          onPressed: uploading || receiptFile == null
+                              ? null
+                              : () async {
+                                  setDialogState(() {
+                                    uploading = true;
+                                  });
+
+                                  try {
+                                    await _repository.uploadAndSubmitPayment(
+                                      requestId: request.id,
+                                      paymentMethod: selectedMethod,
+                                      receiptFile: receiptFile!,
+                                      paymentReference:
+                                          paymentReference.trim().isEmpty
+                                          ? null
+                                          : paymentReference.trim(),
+                                    );
+
+                                    if (!dialogContext.mounted) return;
+
+                                    Navigator.pop(dialogContext, true);
+                                  } catch (e) {
+                                    if (!dialogContext.mounted) return;
+
+                                    setDialogState(() {
+                                      uploading = false;
+                                    });
+
+                                    ScaffoldMessenger.of(
+                                      dialogContext,
+                                    ).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Receipt upload failed: $e',
+                                        ),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _brandGreen,
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: Colors.grey.shade300,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                          ),
+                          child: uploading
+                              ? const SizedBox(
+                                  height: 22,
+                                  width: 22,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(
+                                  'Submit Payment Receipt',
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      Center(
+                        child: Text(
+                          'Your payment will be reviewed by the registrar.',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(
+                            fontSize: 10,
+                            color: Colors.grey.shade500,
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 4),
+
+                      Center(
+                        child: TextButton(
+                          onPressed: uploading
+                              ? null
+                              : () {
+                                  Navigator.pop(dialogContext, false);
+                                },
+                          child: Text(
+                            'Pay Later',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ============================================================
+  // PAYMENT METHOD BUTTON
+  // ============================================================
+
+  Widget _paymentMethodButton({
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          color: selected ? _brandGreen.withValues(alpha: 0.08) : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? _brandGreen : Colors.grey.shade300,
+            width: selected ? 1.6 : 1,
+          ),
+        ),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              size: 27,
+              color: selected ? _brandGreen : Colors.grey.shade600,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                color: selected ? _brandGreen : Colors.grey.shade700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // MESSAGE
+  // ============================================================
+
+  void _showMessage(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: GoogleFonts.poppins(fontSize: 12)),
+        backgroundColor: isError ? Colors.red : _brandGreen,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  // ============================================================
+  // QUANTITY BUTTON
+  // ============================================================
+
+  Widget _buildQtyButton(IconData icon, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _brandGreen.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: _brandGreen),
+      ),
+    );
+  }
+
+  // ============================================================
+  // BUILD
+  // ============================================================
+
+  @override
+  Widget build(BuildContext context) {
+    final isDesktop = MediaQuery.of(context).size.width > 800;
+
+    final quantity = int.tryParse(_quantityController.text) ?? 1;
+
+    final totalAmount = (_selectedType?.basePrice ?? 0) * quantity;
+
+    return Scaffold(
+      backgroundColor: _background,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: Text(
+          'Request Document',
+          style: GoogleFonts.poppins(
+            fontWeight: FontWeight.w600,
+            color: _brandGreenDark,
+          ),
+        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: _brandGreenDark),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () {
+            context.go(AppRoutes.studentDashboard);
+          },
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: _isLoading
+                  ? const Padding(
+                      padding: EdgeInsets.only(top: 40),
+                      child: Center(
+                        child: CircularProgressIndicator(color: _brandGreen),
+                      ),
+                    )
+                  : _error != null
+                  ? Center(
+                      child: Text(
+                        _error!,
+                        style: GoogleFonts.poppins(color: Colors.red),
+                      ),
+                    )
+                  : Container(
+                      padding: const EdgeInsets.all(32),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(32),
+                        boxShadow: isDesktop
+                            ? [
+                                BoxShadow(
+                                  color: _brandGreen.withValues(alpha: 0.08),
+                                  blurRadius: 40,
+                                  spreadRadius: 10,
+                                  offset: const Offset(0, 20),
+                                ),
+                              ]
+                            : [],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: _brandGreen.withValues(alpha: 0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.post_add_rounded,
+                                size: 40,
+                                color: _brandGreen,
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          Center(
+                            child: Text(
+                              'New Request',
+                              style: GoogleFonts.poppins(
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                                color: _brandGreenDark,
+                              ),
+                            ),
+                          ),
+
+                          Center(
+                            child: Text(
+                              'Select the document you need.',
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 32),
+
+                          // Document type
+                          Text(
+                            'Document Type',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+
+                          const SizedBox(height: 8),
+
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade50,
+                              border: Border.all(color: Colors.grey.shade200),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<DocumentType>(
+                                isExpanded: true,
+                                icon: const Icon(
+                                  Icons.keyboard_arrow_down,
+                                  color: _brandGreen,
+                                ),
+                                value: _selectedType,
+                                items: _documentTypes.map((type) {
+                                  return DropdownMenuItem(
+                                    value: type,
+                                    child: Text(
+                                      '${type.name} - ₱${type.basePrice.toStringAsFixed(2)}',
+                                      style: GoogleFonts.poppins(fontSize: 14),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  );
+                                }).toList(),
+                                onChanged: (value) {
+                                  setState(() {
+                                    _selectedType = value;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 20),
+
+                          // Quantity
+                          Text(
+                            'Quantity',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+
+                          const SizedBox(height: 8),
+
+                          Row(
+                            children: [
+                              _buildQtyButton(Icons.remove, () {
+                                final current =
+                                    int.tryParse(_quantityController.text) ?? 1;
+
+                                if (current > 1) {
+                                  setState(() {
+                                    _quantityController.text = (current - 1)
+                                        .toString();
+                                  });
+                                }
+                              }),
+
+                              const SizedBox(width: 12),
+
+                              SizedBox(
+                                width: 70,
+                                child: TextField(
+                                  controller: _quantityController,
+                                  textAlign: TextAlign.center,
+                                  keyboardType: TextInputType.number,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 18,
+                                  ),
+                                  decoration: InputDecoration(
+                                    filled: true,
+                                    fillColor: Colors.grey.shade50,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                        color: Colors.grey.shade200,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                        color: Colors.grey.shade200,
+                                      ),
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 14,
+                                    ),
+                                  ),
+                                  onChanged: (_) {
+                                    setState(() {});
+                                  },
+                                ),
+                              ),
+
+                              const SizedBox(width: 12),
+
+                              _buildQtyButton(Icons.add, () {
+                                final current =
+                                    int.tryParse(_quantityController.text) ?? 1;
+
+                                setState(() {
+                                  _quantityController.text = (current + 1)
+                                      .toString();
+                                });
+                              }),
+                            ],
+                          ),
+
+                          const SizedBox(height: 24),
+
+                          // Total amount
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: _brandGreen,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: _brandGreen.withValues(alpha: 0.3),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 5),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Total Amount',
+                                  style: GoogleFonts.poppins(
+                                    color: Colors.white70,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                Text(
+                                  '₱${totalAmount.toStringAsFixed(2)}',
+                                  style: GoogleFonts.poppins(
+                                    color: Colors.white,
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 24),
+
+                          // Required Purpose
+                          Text(
+                            'Purpose *',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+
+                          const SizedBox(height: 8),
+
+                          TextField(
+                            controller: _purposeController,
+                            style: GoogleFonts.poppins(),
+                            textCapitalization: TextCapitalization.sentences,
+                            maxLength: 200,
+                            maxLines: 2,
+                            decoration: InputDecoration(
+                              hintText:
+                                  'e.g., For employment, board examination, further studies',
+                              hintStyle: GoogleFonts.poppins(
+                                color: Colors.grey.shade500,
+                                fontSize: 12,
+                              ),
+                              helperText:
+                                  'Please state why you need this document.',
+                              filled: true,
+                              fillColor: Colors.grey.shade50,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(
+                                  color: Colors.grey.shade200,
+                                ),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: BorderSide(
+                                  color: Colors.grey.shade200,
+                                ),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(16),
+                                borderSide: const BorderSide(
+                                  color: _brandGreen,
+                                  width: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 32),
+
+                          // Submit button
+                          SizedBox(
+                            width: double.infinity,
+                            height: 56,
+                            child: ElevatedButton(
+                              onPressed: _isLoading ? null : _submitRequest,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _brandGreen,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: Text(
+                                'Proceed to Payment',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
