@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
@@ -28,6 +29,9 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
   String? _error;
 
   DocumentType? _selectedType;
+
+  // 'Student' or 'Alumni'; null when no student record is linked.
+  String? _studentCategory;
 
   final TextEditingController _quantityController = TextEditingController(
     text: '1',
@@ -63,11 +67,26 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
     });
 
     try {
-      final types = await _repository.getDocumentTypes();
+      final authProvider = context.read<AuthProvider>();
+
+      // Make sure we know whether this is a current student or alumni.
+      if (authProvider.studentStatus == null) {
+        await authProvider.refreshStudentStatus();
+      }
+
+      final allTypes = await _repository.getDocumentTypes();
 
       if (!mounted) return;
 
+      // Alumni-only documents are hidden from current students and
+      // student-only documents from alumni. The database enforces this too.
+      final category = authProvider.studentCategory;
+      final types = allTypes
+          .where((type) => type.isAvailableFor(category))
+          .toList();
+
       setState(() {
+        _studentCategory = category;
         _documentTypes = types;
         _isLoading = false;
 
@@ -182,7 +201,13 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
       setState(() => _isLoading = false);
 
-      _showMessage('Error saving request: $e', isError: true);
+      // The database refuses documents that are not for this student's
+      // category (current student vs alumni) with a readable message.
+      final message = e is PostgrestException
+          ? e.message
+          : 'Error saving request: $e';
+
+      _showMessage(message, isError: true);
     }
   }
 
@@ -750,6 +775,73 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
   // QUANTITY BUTTON
   // ============================================================
 
+  Widget _buildCategoryBanner() {
+    final isAlumni = _studentCategory == 'Alumni';
+    final isUnknown = _studentCategory == null;
+
+    final title = isUnknown
+        ? 'Student record not linked'
+        : isAlumni
+        ? 'You are requesting as an Alumnus/Alumna'
+        : 'You are requesting as a Current Student';
+
+    final message = isUnknown
+        ? 'Only documents open to everyone are shown. Contact the '
+              'Registrar to link your student record.'
+        : isAlumni
+        ? 'Documents for graduates are available to you. Documents for '
+              'current students only are hidden.'
+        : 'Documents for alumni (graduates) only are hidden until the '
+              'Registrar records your graduation.';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isUnknown ? Colors.orange.shade50 : const Color(0xFFEAF5EE),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isUnknown
+              ? Colors.orange.shade200
+              : _brandGreen.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            isAlumni ? Icons.workspace_premium_rounded : Icons.school_rounded,
+            color: isUnknown ? Colors.orange.shade800 : _brandGreen,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.poppins(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: isUnknown ? Colors.orange.shade900 : _brandGreenDark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  message,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11.5,
+                    color: Colors.grey.shade700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildQtyButton(IconData icon, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
@@ -875,7 +967,11 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                             ),
                           ),
 
-                          const SizedBox(height: 32),
+                          const SizedBox(height: 20),
+
+                          _buildCategoryBanner(),
+
+                          const SizedBox(height: 20),
 
                           // Document type
                           Text(
@@ -907,7 +1003,9 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                                   return DropdownMenuItem(
                                     value: type,
                                     child: Text(
-                                      '${type.name} - ₱${type.basePrice.toStringAsFixed(2)}',
+                                      type.availableTo == 'All'
+                                          ? '${type.name} - ₱${type.basePrice.toStringAsFixed(2)}'
+                                          : '${type.name} (${type.audienceLabel}) - ₱${type.basePrice.toStringAsFixed(2)}',
                                       style: GoogleFonts.poppins(fontSize: 14),
                                       overflow: TextOverflow.ellipsis,
                                     ),

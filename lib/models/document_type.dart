@@ -7,6 +7,9 @@ class DocumentType {
   final bool isActive;
   final String? description;
   final List<String> requiredDocuments; // 👈 NEW FIELD
+
+  /// Who may request this document: 'All', 'Student' or 'Alumni'.
+  final String availableTo;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -19,6 +22,7 @@ class DocumentType {
     required this.isActive,
     this.description,
     this.requiredDocuments = const [], // 👈 Default empty list
+    this.availableTo = 'All',
     required this.createdAt,
     required this.updatedAt,
   });
@@ -38,6 +42,7 @@ class DocumentType {
       requiredDocuments: rawRequired != null
           ? List<String>.from(rawRequired as List)
           : const [],
+      availableTo: json['available_to'] as String? ?? 'All',
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'] as String)
           : DateTime.now(),
@@ -56,6 +61,7 @@ class DocumentType {
       'is_active': isActive,
       'description': description,
       'required_documents': requiredDocuments, // 👈 Include in payload
+      'available_to': availableTo,
       'updated_at': DateTime.now().toIso8601String(),
     };
   }
@@ -65,4 +71,17 @@ class DocumentType {
   // 👇 Convenience getters
   bool get hasRequirements => requiredDocuments.isNotEmpty;
   int get requirementCount => requiredDocuments.length;
+
+  /// Whether a student in [studentCategory] ('Student' or 'Alumni') may
+  /// request this document. The database enforces the same rule.
+  bool isAvailableFor(String? studentCategory) {
+    if (availableTo == 'All') return true;
+    return availableTo == studentCategory;
+  }
+
+  String get audienceLabel => switch (availableTo) {
+    'Alumni' => 'Alumni only',
+    'Student' => 'Current students only',
+    _ => 'Students & alumni',
+  };
 }

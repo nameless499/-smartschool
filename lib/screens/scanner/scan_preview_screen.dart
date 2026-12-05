@@ -1,14 +1,19 @@
+import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart'; // 👈 Required for kIsWeb
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart'; // 👈 Required for XFile
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../services/ocr_service.dart';
+import '../../services/ocr_service_factory.dart';
 import '../../routes/app_routes.dart';
 
 class ScanPreviewScreen extends StatefulWidget {
-  // 👇 THIS IS THE CRITICAL FIX: Change File? to XFile?
   final XFile? imageFile;
+
   const ScanPreviewScreen({super.key, this.imageFile});
 
   @override
@@ -18,42 +23,188 @@ class ScanPreviewScreen extends StatefulWidget {
 class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
   bool _isProcessing = false;
   String? _errorMessage;
+  String _processingMessage = 'Preparing image...';
+
+  String _getMimeType(String path) {
+    final extension = path.split('.').last.toLowerCase();
+
+    switch (extension) {
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      default:
+        throw UnsupportedError(
+          'Unsupported image format. Please use JPG, PNG, or WEBP.',
+        );
+    }
+  }
 
   Future<void> _extractText() async {
-    if (widget.imageFile == null) return;
+    if (widget.imageFile == null || _isProcessing) return;
+
+    if (kIsWeb) {
+      setState(() {
+        _errorMessage =
+            'OCR scanning is currently available on Android and iOS. '
+            'Please use the mobile app.';
+      });
+      return;
+    }
 
     setState(() {
       _isProcessing = true;
       _errorMessage = null;
+      _processingMessage = 'Reading text with ML Kit...';
     });
 
-    try {
-      final ocrService = OCRService();
+    final OCRService ocrService = OCRServiceFactory.create();
 
-      // ⚠️ IMPORTANT: If your OCRService requires a File (like ML Kit),
-      // we must convert the XFile back to a File for the OCR process.
+    try {
       final File fileForOcr = File(widget.imageFile!.path);
 
-      final extractedText = await ocrService.extractText(fileForOcr);
+      // STEP 1: Extract text using Google ML Kit.
+      final OCRResult ocrResult = await ocrService.extractTextResult(
+        fileForOcr,
+      );
+
+      final String extractedText = ocrResult.fullText;
+
+      final List<Map<String, dynamic>> ocrRegions = ocrResult.regions.map((
+        region,
+      ) {
+        return {
+          'text': region.text,
+          'left': region.boundingBox.left,
+          'top': region.boundingBox.top,
+          'right': region.boundingBox.right,
+          'bottom': region.boundingBox.bottom,
+          'width': region.boundingBox.width,
+          'height': region.boundingBox.height,
+        };
+      }).toList();
+
+      debugPrint('========== ML KIT OCR ==========');
+      debugPrint('Text length: ${extractedText.length}');
+      debugPrint('Regions: ${ocrRegions.length}');
+      debugPrint('================================');
+
+      if (!mounted) return;
+
+      // STEP 2: Prepare the original image for Gemini.
+      setState(() {
+        _processingMessage = 'Analyzing enrollment form with Gemini AI...';
+      });
+
+      final imageBytes = await widget.imageFile!.readAsBytes();
+
+      const maxImageBytes = 8 * 1024 * 1024;
+
+      if (imageBytes.isEmpty) {
+        throw Exception('The selected image is empty.');
+      }
+
+      if (imageBytes.length > maxImageBytes) {
+        throw Exception(
+          'Image is larger than 8 MB. Please select a smaller image.',
+        );
+      }
+
+      final mimeType = _getMimeType(widget.imageFile!.path);
+      final imageBase64 = base64Encode(imageBytes);
+
+      // STEP 3: Call the Supabase Edge Function.
+      final response = await Supabase.instance.client.functions.invoke(
+        'enrollment-ai-scanner',
+        body: {
+          'imageBase64': imageBase64,
+          'mimeType': mimeType,
+          'extractedText': extractedText,
+        },
+      );
+
+      final dynamic responseData = response.data;
+
+      if (responseData is! Map) {
+        throw Exception('Invalid response from the scanner service.');
+      }
+
+      final result = Map<String, dynamic>.from(responseData);
+
+      if (result['success'] != true || result['fields'] is! Map) {
+        throw Exception(
+          result['error']?.toString() ??
+              'Gemini could not extract the enrollment information.',
+        );
+      }
+
+      // STEP 4: Prepare Gemini results for the review screen.
+      final aiFields = Map<String, dynamic>.from(result['fields'] as Map);
+
+      final uncertainFields = (result['uncertain_fields'] is List)
+          ? (result['uncertain_fields'] as List).whereType<String>().toList()
+          : <String>[];
+
+      final aiNotes = (result['notes'] is List)
+          ? (result['notes'] as List).whereType<String>().toList()
+          : <String>[];
+
+      debugPrint('========== GEMINI RESULT ==========');
+      debugPrint('Extracted fields: ${aiFields.length}');
+      debugPrint('Uncertain fields: ${uncertainFields.length}');
+      debugPrint('Notes: ${aiNotes.length}');
+      debugPrint('===================================');
+
+      if (!mounted) return;
+
+      // STEP 5: Open the registrar review screen.
+      await context.push(
+        AppRoutes.scannerExtract,
+        extra: {
+          'imageFile': widget.imageFile,
+          'extractedText': extractedText,
+          'ocrRegions': ocrRegions,
+          'aiFields': aiFields,
+          'uncertainFields': uncertainFields,
+          'aiNotes': aiNotes,
+          'aiExtractionUsed': true,
+        },
+      );
+    } on FunctionException catch (e, stackTrace) {
+      debugPrint('========== EDGE FUNCTION ERROR ==========');
+      debugPrint('Status: ${e.status}');
+      debugPrint('Details: ${e.details}');
+      debugPrint(stackTrace.toString());
+      debugPrint('=========================================');
+
+      if (mounted) {
+        setState(() {
+          _errorMessage =
+              'The AI scanner could not process this image. '
+              'Check your internet connection and try again.';
+        });
+      }
+    } catch (e, stackTrace) {
+      debugPrint('========== SCANNER ERROR ==========');
+      debugPrint(e.toString());
+      debugPrint(stackTrace.toString());
+      debugPrint('===================================');
+
+      if (mounted) {
+        setState(() {
+          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    } finally {
       ocrService.dispose();
 
       if (mounted) {
-        context.push(
-          AppRoutes.scannerExtract,
-          extra: {
-            'imageFile': widget.imageFile, // Pass the XFile forward
-            'extractedText': extractedText,
-          },
-        );
-      }
-    } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-      });
-    } finally {
-      if (mounted) {
         setState(() {
           _isProcessing = false;
+          _processingMessage = 'Preparing image...';
         });
       }
     }
@@ -162,7 +313,7 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      'Tap "Extract Text" to run OCR on this image.',
+                      'Gemini AI will analyze the form after OCR.',
                       style: TextStyle(color: colors.outline, fontSize: 12.5),
                     ),
                   ),
@@ -175,7 +326,6 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
     );
   }
 
-  // ---------------------------------------------------------------- Preview
   Widget _buildPreview(ColorScheme colors) {
     return Container(
       decoration: BoxDecoration(
@@ -196,7 +346,6 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
           children: [
             Container(
               color: colors.surfaceContainerHighest,
-              // 👇 THE CRITICAL FIX: Use kIsWeb to display the image safely
               child: kIsWeb
                   ? Image.network(widget.imageFile!.path, fit: BoxFit.contain)
                   : Image.file(
@@ -204,8 +353,6 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
                       fit: BoxFit.contain,
                     ),
             ),
-
-            // Scan-frame corners
             IgnorePointer(
               child: CustomPaint(
                 painter: _ScanCornersPainter(
@@ -213,17 +360,15 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
                 ),
               ),
             ),
-
-            // Processing overlay
             if (_isProcessing)
               Positioned.fill(
                 child: Container(
                   color: Colors.black.withAlpha(140),
-                  child: const Center(
+                  child: Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        SizedBox(
+                        const SizedBox(
                           height: 44,
                           width: 44,
                           child: CircularProgressIndicator(
@@ -231,12 +376,16 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
                             color: Colors.white,
                           ),
                         ),
-                        SizedBox(height: 16),
-                        Text(
-                          'Extracting text…',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
+                        const SizedBox(height: 16),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            _processingMessage,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -250,7 +399,6 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
     );
   }
 
-  // ------------------------------------------------------------ Error banner
   Widget _buildErrorBanner(ColorScheme colors) {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 250),
@@ -266,6 +414,7 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
                     Icons.error_outline_rounded,
@@ -288,7 +437,6 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
     );
   }
 
-  // ---------------------------------------------------------------- Actions
   Widget _buildActions(ColorScheme colors) {
     final buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
@@ -323,8 +471,8 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
                       color: Colors.white,
                     ),
                   )
-                : const Icon(Icons.text_snippet_rounded, size: 20),
-            label: const Text('Extract Text'),
+                : const Icon(Icons.auto_awesome_rounded, size: 20),
+            label: const Text('Scan with AI'),
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(56),
               shape: buttonShape,
@@ -336,9 +484,9 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
   }
 }
 
-// ------------------------------------------------------- Scan-frame painter
 class _ScanCornersPainter extends CustomPainter {
   final Color color;
+
   _ScanCornersPainter({required this.color});
 
   @override
@@ -351,10 +499,10 @@ class _ScanCornersPainter extends CustomPainter {
 
     const len = 26.0;
     const inset = 14.0;
+
     final w = size.width;
     final h = size.height;
 
-    // top-left
     canvas.drawPath(
       Path()
         ..moveTo(inset, inset + len)
@@ -362,7 +510,7 @@ class _ScanCornersPainter extends CustomPainter {
         ..lineTo(inset + len, inset),
       paint,
     );
-    // top-right
+
     canvas.drawPath(
       Path()
         ..moveTo(w - inset - len, inset)
@@ -370,7 +518,7 @@ class _ScanCornersPainter extends CustomPainter {
         ..lineTo(w - inset, inset + len),
       paint,
     );
-    // bottom-left
+
     canvas.drawPath(
       Path()
         ..moveTo(inset, h - inset - len)
@@ -378,7 +526,7 @@ class _ScanCornersPainter extends CustomPainter {
         ..lineTo(inset + len, h - inset),
       paint,
     );
-    // bottom-right
+
     canvas.drawPath(
       Path()
         ..moveTo(w - inset - len, h - inset)
@@ -389,6 +537,7 @@ class _ScanCornersPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ScanCornersPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _ScanCornersPainter oldDelegate) {
+    return oldDelegate.color != color;
+  }
 }

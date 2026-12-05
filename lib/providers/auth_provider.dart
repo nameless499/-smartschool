@@ -21,6 +21,9 @@ class AuthProvider extends ChangeNotifier {
   String? _staffPosition;
   Map<String, dynamic>? _verifiedStudent;
 
+  // From get_my_student_status(): category, enrollment status, standing.
+  Map<String, dynamic>? _studentStatus;
+
   Session? get session => _session;
   ProfileModel? get profile => _profile;
 
@@ -38,6 +41,18 @@ class AuthProvider extends ChangeNotifier {
   Map<String, dynamic>? get verifiedStudent => _verifiedStudent;
 
   String? get verifiedStudentId => _verifiedStudent?['student_id'] as String?;
+
+  Map<String, dynamic>? get studentStatus => _studentStatus;
+
+  /// 'Student' or 'Alumni' (null when no student record is linked).
+  String? get studentCategory =>
+      _studentStatus?['student_category']?.toString();
+
+  bool get isAlumni => studentCategory == 'Alumni';
+
+  /// 'Enrolled', 'Not Enrolled' or 'Graduated'.
+  String? get enrollmentStatus =>
+      _studentStatus?['enrollment_status']?.toString();
 
   AuthProvider() {
     _init();
@@ -77,10 +92,14 @@ class AuthProvider extends ChangeNotifier {
     _staffVerified = false;
     _staffPosition = null;
     _verifiedStudent = null;
+    _studentStatus = null;
   }
 
   Future<void> _init() async {
     _session = _authService.currentSession;
+
+    // Clear first: loadProfile() restores verification for students.
+    _clearVerification();
 
     if (_session != null) {
       await loadProfile();
@@ -88,7 +107,6 @@ class AuthProvider extends ChangeNotifier {
       _profile = null;
     }
 
-    _clearVerification();
     notifyListeners();
   }
 
@@ -101,6 +119,7 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       _profile = await _authService.getCurrentProfile();
+      await _restoreStudentVerification();
     } catch (e) {
       _profile = null;
       _error = _friendlyError(e);
@@ -108,6 +127,57 @@ class AuthProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  // Students who registered through the auto-approved flow already had
+  // their details matched on the server, and their profile is linked to
+  // the record. Load that record instead of asking for the Student ID on
+  // every login. Profiles without a linked Student ID still go through
+  // the manual verification screen.
+  Future<void> _restoreStudentVerification() async {
+    final profile = _profile;
+    final studentId = profile?.studentId?.trim() ?? '';
+
+    if (profile == null || profile.role != 'student' || studentId.isEmpty) {
+      return;
+    }
+
+    try {
+      final response = await Supabase.instance.client.rpc(
+        'verify_student_id',
+        params: {'p_student_id': studentId},
+      );
+
+      if (response is List && response.isNotEmpty && response.first is Map) {
+        _verifiedStudent = Map<String, dynamic>.from(response.first as Map);
+        _isVerified = true;
+      }
+    } catch (e) {
+      // Fall back to the manual verification screen.
+      debugPrint('AUTO STUDENT VERIFICATION FAILED: $e');
+    }
+
+    await refreshStudentStatus(notify: false);
+  }
+
+  /// Reloads whether the signed-in student is a current student or alumni.
+  Future<void> refreshStudentStatus({bool notify = true}) async {
+    if (_profile?.role != 'student') return;
+
+    try {
+      final response = await Supabase.instance.client.rpc(
+        'get_my_student_status',
+      );
+
+      _studentStatus = response is Map
+          ? Map<String, dynamic>.from(response)
+          : null;
+    } catch (e) {
+      debugPrint('STUDENT STATUS LOAD FAILED: $e');
+      _studentStatus = null;
+    }
+
+    if (notify) notifyListeners();
   }
 
   Future<void> refreshProfile() async {
@@ -276,57 +346,14 @@ class AuthProvider extends ChangeNotifier {
       _verifiedStudent = student;
       _isVerified = true;
 
+      await refreshStudentStatus(notify: false);
+
       return true;
     } catch (e) {
       _verifiedStudent = null;
       _isVerified = false;
       _error = _friendlyError(e);
       return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
-  // STUDENT REGISTRATION
-
-  Future<void> signUp({
-    required String studentId,
-    required String email,
-    required String password,
-    required String fullName,
-    String role = 'student',
-  }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
-    try {
-      _session = await _authService.signUp(
-        studentId: studentId,
-        email: email,
-        password: password,
-        fullName: fullName,
-        role: role,
-      );
-
-      _profile = null;
-      _clearVerification();
-
-      // A null session can mean email confirmation is required.
-      // Registration may still have succeeded.
-      if (_session == null) {
-        return;
-      }
-
-      await loadProfile();
-
-      if (_profile == null && _error == null) {
-        _error =
-            'Your account was created, but your profile could not be loaded.';
-      }
-    } catch (e) {
-      _error = _friendlyError(e);
     } finally {
       _isLoading = false;
       notifyListeners();

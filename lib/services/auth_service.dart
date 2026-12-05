@@ -48,48 +48,6 @@ class AuthService {
     return 'Authentication failed. Please try again.';
   }
 
-  Future<Session?> signUp({
-    required String studentId,
-    required String email,
-    required String password,
-    required String fullName,
-    String role = 'student',
-  }) async {
-    if (studentId.trim().isEmpty) {
-      throw Exception('Please enter your student ID.');
-    }
-
-    if (fullName.trim().isEmpty) {
-      throw Exception('Please enter your full name.');
-    }
-
-    final normalizedEmail = _normalizeEmail(email);
-
-    if (password.length < 8) {
-      throw Exception('Password must contain at least 8 characters.');
-    }
-
-    try {
-      final response = await _client.auth.signUp(
-        email: normalizedEmail,
-        password: password,
-        data: {
-          'full_name': fullName.trim(),
-          'role': role,
-          'student_id': studentId.trim(),
-        },
-      );
-
-      if (response.user == null) {
-        throw Exception('Registration could not be completed.');
-      }
-
-      return response.session;
-    } on AuthException catch (e) {
-      throw Exception(_authErrorMessage(e));
-    }
-  }
-
   Future<Session> signIn({
     required String identifier,
     required String password,
