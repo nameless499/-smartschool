@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -8,7 +9,6 @@ import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
 import '../../widgets/app_drawer.dart';
-import '../../widgets/blurred_background.dart';
 import '../../routes/app_routes.dart';
 
 class PaymentScreen extends StatefulWidget {
@@ -30,6 +30,7 @@ class _PaymentScreenState extends State<PaymentScreen>
 
   static const Color _brandGreen = Color(0xFF006633);
   static const Color _brandGreenDark = Color(0xFF004D26);
+  static const Color _backgroundColor = Color(0xFFF5F8F6);
 
   @override
   void initState() {
@@ -598,14 +599,17 @@ class _PaymentScreenState extends State<PaymentScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
+      backgroundColor: _backgroundColor,
       appBar: AppBar(
         title: Text(
           'Payments',
-          style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+          style: GoogleFonts.poppins(
+            fontWeight: FontWeight.w600,
+            color: Colors.white,
+          ),
         ),
-        backgroundColor: Colors.transparent,
+        backgroundColor: _brandGreen,
+        foregroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
@@ -625,188 +629,184 @@ class _PaymentScreenState extends State<PaymentScreen>
         ],
       ),
       drawer: const AppDrawer(),
-      body: BlurredBackground(
-        child: SafeArea(
-          child: _isLoading
-              ? const Center(
-                  child: CircularProgressIndicator(color: Colors.white),
-                )
-              : _requests.isEmpty
-              ? Center(
-                  child: Text(
-                    'No payment records found.',
-                    style: GoogleFonts.poppins(color: Colors.white),
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _loadData,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _requests.length,
-                    itemBuilder: (context, index) {
-                      final request = _requests[index];
-                      final isPaid = request.isPaid;
-                      final isPending = request.isPaymentPending;
-                      final statusColor = _paymentStatusColor(
-                        request.paymentStatus,
-                      );
+      body: SafeArea(
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator(color: _brandGreen))
+            : _requests.isEmpty
+            ? Center(
+                child: Text(
+                  'No payment records found.',
+                  style: GoogleFonts.poppins(color: _brandGreenDark),
+                ),
+              )
+            : RefreshIndicator(
+                onRefresh: _loadData,
+                color: _brandGreen,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _requests.length,
+                  itemBuilder: (context, index) {
+                    final request = _requests[index];
+                    final isPaid = request.isPaid;
+                    final isPending = request.isPaymentPending;
+                    final statusColor = _paymentStatusColor(
+                      request.paymentStatus,
+                    );
 
-                      return Card(
-                        elevation: 8,
-                        color: Colors.white.withValues(alpha: 0.94),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        margin: const EdgeInsets.only(bottom: 14),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: statusColor.withValues(
-                                        alpha: 0.12,
+                    return Card(
+                      elevation: 2,
+                      color: Colors.white,
+                      shadowColor: Colors.black.withValues(alpha: 0.06),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      margin: const EdgeInsets.only(bottom: 14),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: statusColor.withValues(alpha: 0.12),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    isPaid
+                                        ? Icons.verified_rounded
+                                        : isPending
+                                        ? Icons.hourglass_top_rounded
+                                        : Icons.receipt_long_rounded,
+                                    color: statusColor,
+                                    size: 26,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        request.documentName,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                          color: _brandGreenDark,
+                                        ),
                                       ),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      isPaid
-                                          ? Icons.verified_rounded
-                                          : isPending
-                                          ? Icons.hourglass_top_rounded
-                                          : Icons.receipt_long_rounded,
-                                      color: statusColor,
-                                      size: 26,
-                                    ),
+                                      Text(
+                                        'Ref: ${request.requestNumber}',
+                                        style: GoogleFonts.poppins(
+                                          color: Colors.grey.shade600,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 12),
+                                ),
+                                Text(
+                                  '₱${request.totalAmount.toStringAsFixed(2)}',
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    color: _brandGreenDark,
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 14),
+
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 12,
+                                horizontal: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor.withValues(alpha: 0.08),
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    isPaid
+                                        ? Icons.check_circle_rounded
+                                        : isPending
+                                        ? Icons.hourglass_top_rounded
+                                        : Icons.info_outline_rounded,
+                                    color: statusColor,
+                                    size: 19,
+                                  ),
+                                  const SizedBox(width: 8),
                                   Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          request.documentName,
-                                          style: GoogleFonts.poppins(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Ref: ${request.requestNumber}',
-                                          style: GoogleFonts.poppins(
-                                            color: Colors.grey.shade600,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Text(
-                                    '₱${request.totalAmount.toStringAsFixed(2)}',
-                                    style: GoogleFonts.poppins(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                      color: _brandGreenDark,
+                                    child: Text(
+                                      request.paymentStatus,
+                                      style: GoogleFonts.poppins(
+                                        color: statusColor,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
+                            ),
 
-                              const SizedBox(height: 14),
-
-                              Container(
+                            if (_canSubmitPayment(request)) ...[
+                              const SizedBox(height: 12),
+                              SizedBox(
                                 width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                  horizontal: 14,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: statusColor.withValues(alpha: 0.08),
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      isPaid
-                                          ? Icons.check_circle_rounded
-                                          : isPending
-                                          ? Icons.hourglass_top_rounded
-                                          : Icons.info_outline_rounded,
-                                      color: statusColor,
-                                      size: 19,
+                                height: 46,
+                                child: ElevatedButton.icon(
+                                  onPressed: () => _openPaymentDialog(request),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: _brandGreen,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(11),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        request.paymentStatus,
-                                        style: GoogleFonts.poppins(
-                                          color: statusColor,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 12,
-                                        ),
-                                      ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.account_balance_wallet_rounded,
+                                    size: 19,
+                                  ),
+                                  label: Text(
+                                    request.paymentStatus.toLowerCase() ==
+                                            'rejected'
+                                        ? 'Resubmit Payment'
+                                        : 'Pay with GCash',
+                                    style: GoogleFonts.poppins(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ),
-
-                              if (_canSubmitPayment(request)) ...[
-                                const SizedBox(height: 12),
-                                SizedBox(
-                                  width: double.infinity,
-                                  height: 46,
-                                  child: ElevatedButton.icon(
-                                    onPressed: () =>
-                                        _openPaymentDialog(request),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: _brandGreen,
-                                      foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(11),
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.account_balance_wallet_rounded,
-                                      size: 19,
-                                    ),
-                                    label: Text(
-                                      request.paymentStatus.toLowerCase() ==
-                                              'rejected'
-                                          ? 'Resubmit Payment'
-                                          : 'Pay with GCash',
-                                      style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-
-                              if (isPending) ...[
-                                const SizedBox(height: 10),
-                                Text(
-                                  'Your receipt has been submitted. '
-                                  'Please wait for the Registrar to verify it.',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 11,
-                                    color: Colors.orange.shade800,
-                                  ),
-                                ),
-                              ],
                             ],
-                          ),
+
+                            if (isPending) ...[
+                              const SizedBox(height: 10),
+                              Text(
+                                'Your receipt has been submitted. '
+                                'Please wait for the Registrar to verify it.',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11,
+                                  color: Colors.orange.shade800,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
-        ),
+              ),
       ),
     );
   }
