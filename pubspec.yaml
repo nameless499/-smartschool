@@ -38,7 +38,7 @@ dependencies:
   #file_picker: ^10.3.10
 
   # Google ML Kit - Text Recognition / OCR
-  google_mlkit_text_recognition: ^0.15.0
+  google_mlkit_text_recognition: ^0.16.0
 
   # Permission handling
   permission_handler: ^11.3.1

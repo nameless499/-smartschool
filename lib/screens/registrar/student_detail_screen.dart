@@ -26,7 +26,11 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final name = _student['full_name'] ?? 'Unknown Student';
-    final status = _student['status'] ?? 'Enrolled';
+    final enrollmentStatus =
+        _student['enrollment_status'] ?? _student['status'] ?? 'Enrolled';
+    final status = enrollmentStatus == 'Graduated'
+        ? 'Alumni'
+        : enrollmentStatus;
     final isDesktop = MediaQuery.of(context).size.width > 800;
 
     return Scaffold(
@@ -168,6 +172,15 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
                     _buildRow('Semester', _student['semester']),
                     _buildRow('School Year', _student['school_year']),
                     _buildRow('Date Enrolled', _student['date_enrolled']),
+                    _buildRow('Category', _student['student_category']),
+                    _buildRow('Enrollment Status', enrollmentStatus),
+                    _buildRow(
+                      'Academic Standing',
+                      _student['academic_standing'],
+                    ),
+                    _buildRow('Enrollee Type', _student['enrollee_type']),
+                    if (enrollmentStatus == 'Graduated')
+                      _buildRow('Year Graduated', _student['year_graduated']),
                   ]),
 
                   // ==========================================
@@ -212,17 +225,29 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
                       _buildSubHeader('Elementary'),
                       _buildRow('School', _student['elementary_school']),
                       _buildRow('Address', _student['elementary_address']),
-                      _buildRow('Year Graduated', _student['elementary_year']),
+                      _buildRow(
+                        'Year Graduated',
+                        _student['elementary_graduate'] ??
+                            _student['elementary_year'],
+                      ),
 
                       _buildSubHeader('Junior High School'),
                       _buildRow('School', _student['junior_high_school']),
                       _buildRow('Address', _student['junior_high_address']),
-                      _buildRow('Year Graduated', _student['junior_high_year']),
+                      _buildRow(
+                        'Year Graduated',
+                        _student['junior_high_graduate'] ??
+                            _student['junior_high_year'],
+                      ),
 
                       _buildSubHeader('Senior High School'),
                       _buildRow('School', _student['senior_high_school']),
                       _buildRow('Address', _student['senior_high_address']),
-                      _buildRow('Year Graduated', _student['senior_high_year']),
+                      _buildRow(
+                        'Year Graduated',
+                        _student['senior_high_graduate'] ??
+                            _student['senior_high_year'],
+                      ),
                     ],
                   ),
 

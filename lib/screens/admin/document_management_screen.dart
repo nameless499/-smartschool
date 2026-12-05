@@ -163,6 +163,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
     );
 
     bool isActive = document?.isActive ?? true;
+    String availableTo = document?.availableTo ?? 'All';
     bool isSaving = false;
 
     await showDialog<void>(
@@ -244,6 +245,43 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
                           const SizedBox(height: 14),
 
                           _formField(category, 'Category', required: true),
+                          const SizedBox(height: 14),
+
+                          // Who may request it: current students, alumni,
+                          // or both. Enforced in the database as well.
+                          DropdownButtonFormField<String>(
+                            initialValue: availableTo,
+                            decoration: InputDecoration(
+                              labelText: 'Available To',
+                              labelStyle: GoogleFonts.poppins(fontSize: 12),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            style: GoogleFonts.poppins(
+                              fontSize: 13,
+                              color: darkText,
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'All',
+                                child: Text('Students & alumni'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Student',
+                                child: Text('Current students only'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Alumni',
+                                child: Text('Alumni (graduates) only'),
+                              ),
+                            ],
+                            onChanged: isSaving
+                                ? null
+                                : (value) => setDialogState(
+                                    () => availableTo = value ?? 'All',
+                                  ),
+                          ),
                           const SizedBox(height: 14),
 
                           _formField(description, 'Description', maxLines: 2),
@@ -404,6 +442,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
                                                 .map((e) => e.trim())
                                                 .where((e) => e.isNotEmpty)
                                                 .toList(),
+                                            availableTo: availableTo,
                                             createdAt:
                                                 document?.createdAt ?? now,
                                             updatedAt: now,
@@ -684,6 +723,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
         children: [
           Expanded(flex: 4, child: _headerText('DOCUMENT')),
           Expanded(flex: 2, child: _headerText('CATEGORY')),
+          Expanded(flex: 2, child: _headerText('AVAILABLE TO')),
           Expanded(flex: 2, child: _headerText('BASE PRICE')),
           Expanded(flex: 2, child: _headerText('EXTRA COPY')),
           Expanded(flex: 2, child: _headerText('REQUIREMENTS')),
@@ -726,6 +766,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
             ),
           ),
           Expanded(flex: 2, child: _tableText(document.category)),
+          Expanded(flex: 2, child: _tableText(document.audienceLabel)),
           Expanded(
             flex: 2,
             child: _tableText(document.formattedPrice, bold: true),

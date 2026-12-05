@@ -167,7 +167,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
         elevation: 0,
         titleSpacing: 0,
 
-        // MEDINA LOGO ON THE FAR LEFT
+        // LEFT SIDE: MEDINA LOGO
         leadingWidth: 60,
         leading: Padding(
           padding: const EdgeInsets.only(left: 12),
@@ -199,10 +199,33 @@ class _StudentDashboardState extends State<StudentDashboard> {
           ),
         ),
 
-        // NO TITLE BESIDE THE LOGO
-        title: const SizedBox.shrink(),
+        // TITLE BESIDE LOGO
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 1,
+              height: 30,
+              color: _brandGreen.withValues(alpha: 0.25),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                'SmartSchool',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: _brandGreenDark,
+                  letterSpacing: -0.5,
+                ),
+              ),
+            ),
+          ],
+        ),
 
-        // NOTIFICATION AND PROFILE ON THE FAR RIGHT
+        // RIGHT SIDE: NOTIFICATION + PROFILE
         actions: [
           const NotificationBell(),
           const SizedBox(width: 4),
@@ -273,7 +296,6 @@ class _StudentDashboardState extends State<StudentDashboard> {
                             ),
 
                             const SizedBox(height: 4),
-
                             const SizedBox(height: 32),
 
                             // QUICK STATS
@@ -287,9 +309,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                     Colors.blue,
                                   ),
                                 ),
-
                                 const SizedBox(width: 12),
-
                                 Expanded(
                                   child: _buildStatCard(
                                     'Pending',
@@ -298,9 +318,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                     Colors.orange,
                                   ),
                                 ),
-
                                 const SizedBox(width: 12),
-
                                 Expanded(
                                   child: _buildStatCard(
                                     'Completed',
@@ -367,9 +385,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                             size: 20,
                                           ),
                                         ),
-
                                         const SizedBox(width: 12),
-
                                         Text(
                                           'Weekly Request Activity',
                                           style: GoogleFonts.poppins(
@@ -396,9 +412,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                                     size: 48,
                                                     color: Colors.grey.shade300,
                                                   ),
-
                                                   const SizedBox(height: 12),
-
                                                   Text(
                                                     'No requests this week.',
                                                     style: GoogleFonts.poppins(
