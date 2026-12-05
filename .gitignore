@@ -57,3 +57,6 @@ firebase-adminsdk*.json
 supabase/.temp/
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Compiled Flutter web build (contains embedded keys)
+webapp/main.dart.js
