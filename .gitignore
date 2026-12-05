@@ -56,5 +56,8 @@ firebase-adminsdk*.json
 # Supabase temporary files
 supabase/.temp/
 
-# Generated web files
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Compiled Flutter web build (contains embedded keys)
 webapp/main.dart.js

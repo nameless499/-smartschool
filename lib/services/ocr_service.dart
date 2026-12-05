@@ -1,29 +1,24 @@
 import 'dart:io';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'dart:ui' show Rect;
 
-class OCRService {
-  final TextRecognizer _textRecognizer = TextRecognizer();
+class OCRTextRegion {
+  final String text;
+  final Rect boundingBox;
 
-  /// Extracts text from the given image file.
-  /// Returns a string containing all recognized text.
-  Future<String> extractText(File imageFile) async {
-    try {
-      // Convert File to InputImage
-      final inputImage = InputImage.fromFile(imageFile);
-      // Process the image
-      final RecognizedText recognisedText = await _textRecognizer.processImage(
-        inputImage,
-      );
-      // Collect all text blocks
-      final String fullText = recognisedText.text;
-      return fullText;
-    } catch (e) {
-      throw Exception('OCR failed: $e');
-    }
-  }
+  const OCRTextRegion({required this.text, required this.boundingBox});
+}
 
-  /// Disposes the recognizer when done.
-  void dispose() {
-    _textRecognizer.close();
-  }
+class OCRResult {
+  final String fullText;
+  final List<OCRTextRegion> regions;
+
+  const OCRResult({required this.fullText, required this.regions});
+}
+
+abstract class OCRService {
+  Future<String> extractText(File imageFile);
+
+  Future<OCRResult> extractTextResult(File imageFile);
+
+  void dispose();
 }

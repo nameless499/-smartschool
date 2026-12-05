@@ -165,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         textInputAction: TextInputAction.next,
                         decoration: InputDecoration(
                           labelText: 'Registered Email Address',
-                          hintText: 'e.g., student@gmail.com',
+                          hintText: 'e.g., juan.delacruz20260199@medina.edu.ph',
                           prefixIcon: const Icon(
                             Icons.email_outlined,
                             size: 20,

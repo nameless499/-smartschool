@@ -1,9 +1,11 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'dart:math';
+
 import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
@@ -24,6 +26,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
   bool _isInitialized = false;
 
   final DocumentRequestRepository _repository = DocumentRequestRepository();
+
   bool _isLoading = true;
 
   // Chart Data
@@ -48,15 +51,27 @@ class _StudentDashboardState extends State<StudentDashboard> {
   Future<void> _loadDashboardData() async {
     try {
       final email = context.read<AuthProvider>().profile?.email;
-      if (email == null) return;
+
+      if (email == null) {
+        if (mounted) {
+          setState(() => _isLoading = false);
+        }
+        return;
+      }
 
       final requests = await _repository.getStudentRequests(email);
 
       int pending = 0;
       int completed = 0;
+
       for (var req in requests) {
-        if (req.status.toLowerCase() == 'pending') pending++;
-        if (req.status.toLowerCase() == 'completed') completed++;
+        if (req.status.toLowerCase() == 'pending') {
+          pending++;
+        }
+
+        if (req.status.toLowerCase() == 'completed') {
+          completed++;
+        }
       }
 
       final now = DateTime.now();
@@ -69,18 +84,26 @@ class _StudentDashboardState extends State<StudentDashboard> {
           now.month,
           now.day,
         ).subtract(Duration(days: i));
+
         final nextDate = targetDate.add(const Duration(days: 1));
 
         final reqsForDay = requests.where((r) {
           final localCreatedAt = r.createdAt.toLocal();
-          return localCreatedAt.isAfter(targetDate) &&
+
+          return !localCreatedAt.isBefore(targetDate) &&
               localCreatedAt.isBefore(nextDate);
         }).toList();
 
-        if (reqsForDay.isNotEmpty) hasData = true;
+        if (reqsForDay.isNotEmpty) {
+          hasData = true;
+        }
+
         _dailyRequests[6 - i] = reqsForDay;
+
         spots.add(FlSpot((6 - i).toDouble(), reqsForDay.length.toDouble()));
       }
+
+      if (!mounted) return;
 
       setState(() {
         _totalRequests = requests.length;
@@ -91,7 +114,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
         _isLoading = false;
       });
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      debugPrint('Dashboard loading error: $e');
+
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -110,6 +137,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
       'Nov',
       'Dec',
     ];
+
     return '${months[date.month - 1]} ${date.day}, ${date.year}';
   }
 
@@ -118,41 +146,101 @@ class _StudentDashboardState extends State<StudentDashboard> {
     final authProvider = context.watch<AuthProvider>();
     final profile = authProvider.profile;
 
+    final size = MediaQuery.of(context).size;
+    final isDesktop = size.width > 800;
+
     if (!_isInitialized) {
-      final size = MediaQuery.of(context).size;
       _position = Offset(size.width - 85, size.height - 250);
+
       _isInitialized = true;
     }
-
-    final isDesktop = MediaQuery.of(context).size.width > 800;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF3F7F5),
       extendBodyBehindAppBar: true,
+
+      // APP BAR
       appBar: AppBar(
-        title: Text(
-          'SmartSchool',
-          style: GoogleFonts.poppins(
-            fontWeight: FontWeight.bold,
-            color: _brandGreenDark,
-            letterSpacing: -0.5,
-          ),
-        ),
+        automaticallyImplyLeading: false,
+        toolbarHeight: 64,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: _brandGreenDark),
+        titleSpacing: 0,
+
+        // LEFT SIDE: MEDINA LOGO
+        leadingWidth: 60,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 12),
+          child: Center(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset(
+                'assets/image/medinalogo.jpeg',
+                width: 36,
+                height: 36,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) {
+                  return Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: _brandGreen.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Icon(
+                      Icons.school_rounded,
+                      color: _brandGreen,
+                      size: 24,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+
+        // TITLE BESIDE LOGO
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 1,
+              height: 30,
+              color: _brandGreen.withValues(alpha: 0.25),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                'SmartSchool',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: _brandGreenDark,
+                  letterSpacing: -0.5,
+                ),
+              ),
+            ),
+          ],
+        ),
+
+        // RIGHT SIDE: NOTIFICATION + PROFILE
         actions: [
           const NotificationBell(),
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
+
           Padding(
-            padding: const EdgeInsets.only(right: 16.0),
+            padding: const EdgeInsets.only(right: 16),
             child: GestureDetector(
-              onTap: () => context.go(AppRoutes.studentProfile),
+              onTap: () {
+                context.go(AppRoutes.studentProfile);
+              },
               child: CircleAvatar(
-                radius: 20,
+                radius: 19,
                 backgroundColor: _brandGreen.withValues(alpha: 0.1),
                 child: CircleAvatar(
-                  radius: 18,
+                  radius: 17,
                   backgroundColor: _brandGreenDark,
                   backgroundImage: profile?.avatarUrl != null
                       ? NetworkImage(profile!.avatarUrl!)
@@ -164,7 +252,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                               : '?',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 18,
+                            fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
                         )
@@ -175,7 +263,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
           ),
         ],
       ),
+
       bottomNavigationBar: const StudentBottomNavBar(currentIndex: 0),
+
       body: SafeArea(
         child: Stack(
           children: [
@@ -204,11 +294,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                 color: _brandGreenDark,
                               ),
                             ),
-                            const SizedBox(height: 4),
 
+                            const SizedBox(height: 4),
                             const SizedBox(height: 32),
 
-                            // 👇 Quick Stats
+                            // QUICK STATS
                             Row(
                               children: [
                                 Expanded(
@@ -239,19 +329,22 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                 ),
                               ],
                             ),
+
                             const SizedBox(height: 24),
 
-                            // 👇 Quick Action (My Requests removed, New Request now full width)
+                            // NEW REQUEST ACTION
                             _buildActionCard(
                               title: 'New Request',
                               icon: Icons.add_circle_outline_rounded,
-                              onTap: () =>
-                                  context.go(AppRoutes.documentRequest),
+                              onTap: () {
+                                context.go(AppRoutes.documentRequest);
+                              },
                               isPrimary: true,
                             ),
+
                             const SizedBox(height: 32),
 
-                            // 👇 Chart Card
+                            // WEEKLY CHART CARD
                             Container(
                               decoration: BoxDecoration(
                                 color: Colors.white,
@@ -303,7 +396,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                         ),
                                       ],
                                     ),
+
                                     const SizedBox(height: 32),
+
                                     SizedBox(
                                       height: 200,
                                       child: !_hasData
@@ -333,6 +428,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                               LineChartData(
                                                 lineTouchData:
                                                     _buildLineTouchData(),
+
                                                 gridData: FlGridData(
                                                   show: true,
                                                   drawVerticalLine: false,
@@ -347,13 +443,17 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                                         dashArray: [5, 5],
                                                       ),
                                                 ),
+
                                                 titlesData: _buildTitlesData(),
+
                                                 borderData: FlBorderData(
                                                   show: false,
                                                 ),
+
                                                 minX: 0,
                                                 maxX: 6,
                                                 minY: 0,
+
                                                 maxY: max(
                                                   _weeklyData
                                                           .map((e) => e.y)
@@ -361,6 +461,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                                       2,
                                                   5,
                                                 ),
+
                                                 lineBarsData: [
                                                   LineChartBarData(
                                                     spots: _weeklyData,
@@ -368,6 +469,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                                     color: _brandGreen,
                                                     barWidth: 4,
                                                     isStrokeCapRound: true,
+
                                                     dotData: FlDotData(
                                                       show: true,
                                                       getDotPainter:
@@ -386,6 +488,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                                                     _brandGreen,
                                                               ),
                                                     ),
+
                                                     belowBarData: BarAreaData(
                                                       show: true,
                                                       gradient: LinearGradient(
@@ -420,21 +523,27 @@ class _StudentDashboardState extends State<StudentDashboard> {
               ),
             ),
 
-            // 👇 CHATBOT WIDGET
+            // FLOATING CHATBOT
             Positioned(
               left: _position.dx,
               top: _position.dy,
               child: GestureDetector(
                 onPanUpdate: (details) {
                   setState(() {
-                    final size = MediaQuery.of(context).size;
+                    final currentSize = MediaQuery.of(context).size;
+
                     double newX = _position.dx + details.delta.dx;
+
                     double newY = _position.dy + details.delta.dy;
-                    newX = newX.clamp(0.0, size.width - 65);
-                    newY = newY.clamp(0.0, size.height - 250);
+
+                    newX = newX.clamp(0.0, currentSize.width - 65);
+
+                    newY = newY.clamp(0.0, currentSize.height - 250);
+
                     _position = Offset(newX, newY);
                   });
                 },
+
                 onTap: () {
                   showDialog(
                     context: context,
@@ -442,6 +551,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                     builder: (context) => const FloatingChatbot(),
                   );
                 },
+
                 child: Container(
                   width: 60,
                   height: 60,
@@ -474,6 +584,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     );
   }
 
+  // STAT CARD
   Widget _buildStatCard(
     String title,
     String value,
@@ -498,7 +609,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
             ),
             child: Icon(icon, color: color, size: 20),
           ),
+
           const SizedBox(height: 12),
+
           Text(
             value,
             style: GoogleFonts.poppins(
@@ -507,6 +620,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
               color: _brandGreenDark,
             ),
           ),
+
           Text(
             title,
             style: GoogleFonts.poppins(
@@ -522,6 +636,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     );
   }
 
+  // ACTION CARD
   Widget _buildActionCard({
     required String title,
     required IconData icon,
@@ -550,10 +665,12 @@ class _StudentDashboardState extends State<StudentDashboard> {
               : [],
         ),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.center, // Center the text
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, color: isPrimary ? Colors.white : _brandGreen, size: 24),
+
             const SizedBox(width: 12),
+
             Text(
               title,
               style: GoogleFonts.poppins(
@@ -568,6 +685,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     );
   }
 
+  // CHART TOOLTIP
   LineTouchData _buildLineTouchData() {
     return LineTouchData(
       enabled: true,
@@ -579,10 +697,13 @@ class _StudentDashboardState extends State<StudentDashboard> {
         maxContentWidth: 250,
         fitInsideHorizontally: true,
         fitInsideVertically: true,
+
         getTooltipItems: (List<LineBarSpot> touchedBarSpots) {
           return touchedBarSpots.map((barSpot) {
             final dayIndex = barSpot.x.toInt();
+
             final date = DateTime.now().subtract(Duration(days: 6 - dayIndex));
+
             final reqs = _dailyRequests[dayIndex] ?? [];
 
             String tooltipText = '📅 ${_formatDate(date)}\n';
@@ -591,13 +712,19 @@ class _StudentDashboardState extends State<StudentDashboard> {
               tooltipText += 'No requests';
             } else {
               tooltipText += '─────────────\n';
+
               for (var req in reqs) {
                 final time = req.createdAt.toLocal();
+
                 final timeStr =
                     '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+
                 String docName = req.documentName;
-                if (docName.length > 25)
+
+                if (docName.length > 25) {
                   docName = '${docName.substring(0, 22)}...';
+                }
+
                 tooltipText += '• $timeStr - $docName\n';
               }
             }
@@ -618,22 +745,30 @@ class _StudentDashboardState extends State<StudentDashboard> {
     );
   }
 
+  // CHART AXIS TITLES
   FlTitlesData _buildTitlesData() {
     return FlTitlesData(
       show: true,
+
       rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+
       topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+
       bottomTitles: AxisTitles(
         sideTitles: SideTitles(
           showTitles: true,
           reservedSize: 30,
           interval: 1,
+
           getTitlesWidget: (value, meta) {
             const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
             final date = DateTime.now().subtract(
               Duration(days: 6 - value.toInt()),
             );
+
             final dayStr = days[date.weekday - 1];
+
             return SideTitleWidget(
               axisSide: meta.axisSide,
               child: Text(
@@ -648,11 +783,13 @@ class _StudentDashboardState extends State<StudentDashboard> {
           },
         ),
       ),
+
       leftTitles: AxisTitles(
         sideTitles: SideTitles(
           showTitles: true,
           interval: 1,
           reservedSize: 28,
+
           getTitlesWidget: (value, meta) {
             if (value == value.roundToDouble()) {
               return Text(
@@ -663,6 +800,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                 ),
               );
             }
+
             return const SizedBox.shrink();
           },
         ),
