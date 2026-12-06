@@ -10,7 +10,8 @@
 //
 // POST { action: "verify_and_create", ...same details..., code, password }
 //   -> checks the code, then creates the Auth account with the student's
-//      generated Medina email as the login (already confirmed).
+//      verified Gmail as the login (already confirmed). The generated
+//      Medina email stays on the student record only.
 //
 // Expected failures return HTTP 200 with { success: false, message } so the
 // app can show the message. Unexpected failures return HTTP 500.
@@ -39,6 +40,10 @@ const NOT_VERIFIED =
 const ALREADY_LINKED =
   "This student record is already linked to an account. " +
   "Please sign in or contact the Registrar.";
+
+const GMAIL_IN_USE =
+  "This Gmail is already used by another SmartSchool account. " +
+  "Please use a different Gmail or sign in.";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -164,8 +169,9 @@ Deno.serve(async (req) => {
       return fail("Enter a valid Philippine mobile number, e.g. 09171234567.");
     }
 
-    if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(personalEmail)) {
-      return fail("Enter a valid personal email address.");
+    // The Gmail becomes the student's login, so only real Gmail addresses.
+    if (!/^[a-z0-9._%+-]+@gmail\.com$/.test(personalEmail)) {
+      return fail("Enter a valid Gmail address (ending in @gmail.com).");
     }
 
     const admin = createClient(
@@ -191,31 +197,34 @@ Deno.serve(async (req) => {
 
     const { data: student, error: studentError } = await admin
       .from("students")
-      .select("id, student_id, generated_email")
+      .select("id, student_id")
       .eq("id", studentRowId)
       .single();
 
     if (studentError) throw studentError;
 
-    const generatedEmail = String(student.generated_email ?? "")
-      .trim()
-      .toLowerCase();
+    // ---- 2. One account per student, one student per Gmail ------------
+    // (The auth trigger repeats these checks case-insensitively.)
+    const { count: linkedCount, error: linkedError } = await admin
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("student_id", student.student_id);
 
-    if (!generatedEmail) return fail(NOT_VERIFIED);
+    if (linkedError) throw linkedError;
+    if ((linkedCount ?? 0) > 0) return fail(ALREADY_LINKED);
 
-    // ---- 2. One account per student ----------------------------------
-    // (The auth trigger repeats this check case-insensitively.)
-    for (const [column, value] of [
-      ["student_id", student.student_id],
-      ["email", generatedEmail],
+    for (const [table, column] of [
+      ["profiles", "email"],
+      ["staff", "email"],
     ]) {
       const { count, error } = await admin
-        .from("profiles")
-        .select("id", { count: "exact", head: true })
-        .eq(column, value);
+        .from(table)
+        .select("*", { count: "exact", head: true })
+        // Case-insensitive exact match: escape LIKE wildcards.
+        .ilike(column, personalEmail.replace(/[\\%_]/g, "\\$&"));
 
       if (error) throw error;
-      if ((count ?? 0) > 0) return fail(ALREADY_LINKED);
+      if ((count ?? 0) > 0) return fail(GMAIL_IN_USE);
     }
 
     // ---- 3a. Send a code ---------------------------------------------
@@ -365,7 +374,7 @@ Deno.serve(async (req) => {
       .join(" ");
 
     const { error: createError } = await admin.auth.admin.createUser({
-      email: generatedEmail,
+      email: personalEmail,
       password,
       email_confirm: true,
       user_metadata: {
@@ -391,7 +400,7 @@ Deno.serve(async (req) => {
       console.error("CREATE USER ERROR", createError.message);
 
       if (message.includes("already") || message.includes("exists")) {
-        return fail(ALREADY_LINKED);
+        return fail(GMAIL_IN_USE);
       }
 
       if (message.includes("password")) {
@@ -403,7 +412,7 @@ Deno.serve(async (req) => {
       return fail(NOT_VERIFIED);
     }
 
-    return json({ success: true, generatedEmail });
+    return json({ success: true, loginEmail: personalEmail });
   } catch (error) {
     console.error("STUDENT REGISTRATION ERROR", error);
     return json(

@@ -90,7 +90,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   //         records on the server, then a 6-digit code is emailed to the
   //         student's Gmail. No registrar approval is needed.
   // Step 2: the student enters the code; the server creates the account
-  //         with the generated Medina email as the login.
+  //         with the verified Gmail as the login.
 
   Map<String, dynamic> _detailsPayload() {
     return {
@@ -200,11 +200,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
         return;
       }
 
-      final medinaEmail = result['generatedEmail']?.toString() ?? '';
+      final loginEmail = result['loginEmail']?.toString() ??
+          _emailController.text.trim().toLowerCase();
 
       _resendTimer?.cancel();
 
-      await _showRegistrationSuccess(medinaEmail);
+      await _showRegistrationSuccess(loginEmail);
     } catch (e) {
       if (!mounted) return;
       _showError(e.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''));
@@ -275,7 +276,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
             const SizedBox(height: 14),
             Text(
-              'Your Medina Student Email (use this to sign in):',
+              'Your login email:',
               style: GoogleFonts.poppins(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -302,8 +303,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
             const SizedBox(height: 14),
             Text(
-              'Sign in with this Medina email and the password you just '
-              'created. Your personal email is kept as your contact address.',
+              'Sign in with this Gmail and the password you just created. '
+              'Password reset emails will also be sent to this Gmail.',
               style: GoogleFonts.poppins(fontSize: 12),
             ),
           ],
@@ -577,21 +578,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       _buildTextField(
                         controller: _emailController,
                         readOnly: _codeSent,
-                        label: 'Personal Gmail (for verification)',
+                        label: 'Gmail (your login email)',
                         hint: 'student@gmail.com',
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
                         helperText:
-                            'A 6-digit code will be sent here. You will sign '
-                            'in with your Medina student email, which is '
-                            'shown after verification.',
+                            'A 6-digit code will be sent here. After '
+                            'verification you will sign in with this Gmail.',
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
-                            return 'Enter your email address';
+                            return 'Enter your Gmail address';
                           }
 
-                          if (!_isValidEmail(value)) {
-                            return 'Enter a valid email address';
+                          if (!_isValidEmail(value) ||
+                              !value.trim().toLowerCase().endsWith(
+                                '@gmail.com',
+                              )) {
+                            return 'Enter a valid Gmail address (@gmail.com)';
                           }
 
                           return null;
