@@ -8,6 +8,7 @@ import '../../models/document_request.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/app_drawer_menu_button.dart';
 import '../../widgets/notification_bell.dart';
+import '../../widgets/pagination_bar.dart';
 import '../../routes/app_routes.dart';
 
 class DocumentProcessingScreen extends StatefulWidget {
@@ -30,6 +31,11 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
   String _selectedFilter = 'Pending';
   String _sortOption = 'Date (Newest)';
 
+  /// Current page of [_filteredRequests], 0-based.
+  int _page = 0;
+  String _lastFilterKey = '';
+  final ScrollController _listScroll = ScrollController();
+
   static const Color _brandGreen = Color(0xFF006633);
   static const Color _brandGreenDark = Color(0xFF004D26);
   static const Color _bgColor = Color(0xFFF3F7F5);
@@ -45,6 +51,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
   void dispose() {
     _searchController.removeListener(_filterAndSort);
     _searchController.dispose();
+    _listScroll.dispose();
     super.dispose();
   }
 
@@ -124,9 +131,22 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
         break;
     }
 
+    // A new search, status tab or sort starts again at page 1; a reload (or
+    // the search box firing on a cursor move) keeps the current page.
+    final filterKey = '$query|$_selectedFilter|$_sortOption';
+    final filterChanged = filterKey != _lastFilterKey;
+    _lastFilterKey = filterKey;
+
     setState(() {
       _filteredRequests = result;
+      _page = filterChanged ? 0 : PaginationBar.clampPage(_page, result.length);
     });
+    if (filterChanged && _listScroll.hasClients) _listScroll.jumpTo(0);
+  }
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    if (_listScroll.hasClients) _listScroll.jumpTo(0);
   }
 
   Color _statusColor(String status) {
@@ -317,6 +337,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
                                   return Padding(
                                     padding: const EdgeInsets.only(right: 8),
                                     child: ChoiceChip(
+                                      showCheckmark: false,
                                       label: Text(
                                         filter,
                                         style: GoogleFonts.poppins(
@@ -381,27 +402,60 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
                         : RefreshIndicator(
                             onRefresh: _loadData,
                             color: _brandGreen,
-                            child: ListView.builder(
-                              padding: EdgeInsets.fromLTRB(
-                                isDesktop ? 100 : 24,
-                                8,
-                                24,
-                                32,
-                              ),
-                              itemCount: _filteredRequests.length + 1,
-                              itemBuilder: (context, index) {
-                                if (index == 0) {
-                                  return _buildTableHeader();
-                                }
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                // Phones: one stacked card per request, so
+                                // names and dates are not cut off.
+                                final compact = constraints.maxWidth < 600;
+                                final rows = PaginationBar.slice(
+                                  _filteredRequests,
+                                  _page,
+                                );
+                                final header = compact ? 0 : 1;
 
-                                return _buildRequestRow(
-                                  _filteredRequests[index - 1],
-                                  isDesktop,
+                                return ListView.builder(
+                                  controller: _listScroll,
+                                  padding: EdgeInsets.fromLTRB(
+                                    isDesktop ? 100 : (compact ? 16 : 24),
+                                    8,
+                                    compact ? 16 : 24,
+                                    16,
+                                  ),
+                                  itemCount: rows.length + header,
+                                  itemBuilder: (context, index) {
+                                    if (index < header) {
+                                      return _buildTableHeader();
+                                    }
+                                    final req = rows[index - header];
+                                    return compact
+                                        ? _buildCompactRow(req)
+                                        : _buildRequestRow(req, isDesktop);
+                                  },
                                 );
                               },
                             ),
                           ),
                   ),
+                  if (PaginationBar.pageCount(_filteredRequests.length) > 1)
+                    Container(
+                      decoration: const BoxDecoration(
+                        border: Border(
+                          top: BorderSide(color: Color(0xFFE3EAE6)),
+                        ),
+                      ),
+                      child: PaginationBar(
+                        page: _page,
+                        totalItems: _filteredRequests.length,
+                        onPageChanged: _goToPage,
+                        color: _brandGreen,
+                        padding: EdgeInsets.fromLTRB(
+                          isDesktop ? 100 : 16,
+                          2,
+                          16,
+                          2,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -474,6 +528,107 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
         ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  // REQUEST CARD (PHONES).
+  Widget _buildCompactRow(DocumentRequest req) {
+    final color = _statusColor(req.status);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => context.push(AppRoutes.requestDetail, extra: req),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.shade100),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(_statusIcon(req.status), color: color, size: 18),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    req.studentName,
+                    style: GoogleFonts.poppins(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: _brandGreenDark,
+                    ),
+                  ),
+                  Text(
+                    req.documentName,
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                  Text(
+                    DateFormat('MMM d, yyyy').format(req.createdAt.toLocal()),
+                    style: GoogleFonts.poppins(
+                      fontSize: 11,
+                      color: Colors.grey.shade500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '₱${req.totalAmount.toStringAsFixed(2)}',
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: _brandGreenDark,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    req.status.toUpperCase(),
+                    style: GoogleFonts.poppins(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: Colors.grey,
+              size: 20,
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -11,6 +11,7 @@ import '../../models/document_request.dart';
 import '../../widgets/app_drawer_menu_button.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/notification_bell.dart';
+import '../../utils/names.dart';
 
 class RegistrarDashboard extends StatefulWidget {
   const RegistrarDashboard({super.key});
@@ -373,9 +374,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
   }
 
   Widget _buildGreeting(String? fullName) {
-    final firstName = fullName == null || fullName.trim().isEmpty
-        ? 'Registrar'
-        : fullName.trim().split(' ').first;
+    final firstName = greetingName(fullName, fallback: 'Registrar');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -518,6 +517,7 @@ class _RegistrarDashboardState extends State<RegistrarDashboard> {
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
+                      showCheckmark: false,
                       label: Text(
                         mode,
                         style: GoogleFonts.poppins(

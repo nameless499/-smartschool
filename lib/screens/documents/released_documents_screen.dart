@@ -9,6 +9,7 @@ import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
 import '../../widgets/notification_bell.dart';
 import '../../widgets/student_bottom_nav_bar.dart';
+import '../../widgets/load_when_profile_ready.dart';
 
 class ReleasedDocumentsScreen extends StatefulWidget {
   const ReleasedDocumentsScreen({super.key});
@@ -18,7 +19,8 @@ class ReleasedDocumentsScreen extends StatefulWidget {
       _ReleasedDocumentsScreenState();
 }
 
-class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
+class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen>
+    with LoadWhenProfileReady {
   final DocumentRequestRepository _repository = DocumentRequestRepository();
   final TextEditingController _searchController = TextEditingController();
 
@@ -34,8 +36,10 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(_applySearch);
-    _loadData();
   }
+
+  @override
+  void onProfileReady() => _loadData();
 
   @override
   void dispose() {

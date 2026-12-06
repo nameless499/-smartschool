@@ -1,54 +1,24 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 
+/// School-green backdrop behind the chatbot and staff profile pages.
+///
+/// It used to show a campus photo (assets/image/medina.jpg) that is not in
+/// the app, so those pages showed a red "Image Not Found" screen instead.
 class BlurredBackground extends StatelessWidget {
   final Widget child;
   const BlurredBackground({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        // 1. The Background Image
-        Positioned.fill(
-          child: Image.asset(
-            'assets/image/medina.jpg', // Ensure this matches your image path
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return Container(
-                color: Colors.red.shade900,
-                child: Center(
-                  child: Text(
-                    'Image Not Found!\n$error',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF004D26), Color(0xFF006633), Color(0xFF1B7A4A)],
         ),
-
-        // 2. The Reduced Blur Effect
-        Positioned.fill(
-          child: ClipRect(
-            child: BackdropFilter(
-              // ✅ Reduced blur from 5.0 to 2.0 for a clearer image
-              filter: ImageFilter.blur(sigmaX: 2.0, sigmaY: 2.0),
-              child: Container(
-                // ✅ Lightened the dark overlay from 0.4 to 0.25
-                color: Colors.black.withOpacity(0.25),
-              ),
-            ),
-          ),
-        ),
-
-        // 3. The App UI
-        Positioned.fill(child: child),
-      ],
+      ),
+      child: child,
     );
   }
 }

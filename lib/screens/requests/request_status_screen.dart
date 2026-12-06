@@ -11,6 +11,8 @@ import '../../widgets/notification_bell.dart';
 import '../../widgets/requirements_section.dart';
 import '../../widgets/student_bottom_nav_bar.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/load_when_profile_ready.dart';
+import '../../widgets/pagination_bar.dart';
 
 class RequestStatusScreen extends StatefulWidget {
   const RequestStatusScreen({super.key});
@@ -19,7 +21,8 @@ class RequestStatusScreen extends StatefulWidget {
   State<RequestStatusScreen> createState() => _RequestStatusScreenState();
 }
 
-class _RequestStatusScreenState extends State<RequestStatusScreen> {
+class _RequestStatusScreenState extends State<RequestStatusScreen>
+    with LoadWhenProfileReady {
   final DocumentRequestRepository _repository = DocumentRequestRepository();
 
   final TextEditingController _searchController = TextEditingController();
@@ -34,6 +37,11 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
 
   List<String> _availableDocuments = ['All Documents'];
 
+  /// Current page of [_filteredRequests], 0-based.
+  int _page = 0;
+  String _lastFilterKey = '';
+  final ScrollController _listScroll = ScrollController();
+
   static const Color _brandGreen = Color(0xFF006633);
   static const Color _brandGreenDark = Color(0xFF004D26);
   static const Color _bgColor = Color(0xFFF3F7F5);
@@ -42,13 +50,16 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(_applyFilterAndSearch);
-    _loadRequests();
   }
+
+  @override
+  void onProfileReady() => _loadRequests();
 
   @override
   void dispose() {
     _searchController.removeListener(_applyFilterAndSearch);
     _searchController.dispose();
+    _listScroll.dispose();
     super.dispose();
   }
 
@@ -138,10 +149,25 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
 
     filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
+    // A new search or document filter starts again at page 1; a reload (or
+    // the search box firing on a cursor move) keeps the current page.
+    final filterKey = '$query|$_selectedDocument';
+    final filterChanged = filterKey != _lastFilterKey;
+    _lastFilterKey = filterKey;
+
     setState(() {
       _searchQuery = query;
       _filteredRequests = filtered;
+      _page = filterChanged
+          ? 0
+          : PaginationBar.clampPage(_page, filtered.length);
     });
+    if (filterChanged && _listScroll.hasClients) _listScroll.jumpTo(0);
+  }
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    if (_listScroll.hasClients) _listScroll.jumpTo(0);
   }
 
   // =====================================================
@@ -313,21 +339,51 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                       : RefreshIndicator(
                           onRefresh: _loadRequests,
                           color: _brandGreen,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                            itemCount: _filteredRequests.length + 1,
-                            itemBuilder: (context, index) {
-                              if (index == 0) {
-                                return _buildTableHeader();
-                              }
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              // Phones: one stacked card per request, so the
+                              // document name and date are not cut off.
+                              final compact = constraints.maxWidth < 600;
+                              final rows = PaginationBar.slice(
+                                _filteredRequests,
+                                _page,
+                              );
+                              final header = compact ? 0 : 1;
 
-                              return _buildTableRow(
-                                _filteredRequests[index - 1],
+                              return ListView.builder(
+                                controller: _listScroll,
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  8,
+                                  16,
+                                  16,
+                                ),
+                                itemCount: rows.length + header,
+                                itemBuilder: (context, index) {
+                                  if (index < header) {
+                                    return _buildTableHeader();
+                                  }
+                                  final req = rows[index - header];
+                                  return compact
+                                      ? _buildCompactRow(req)
+                                      : _buildTableRow(req);
+                                },
                               );
                             },
                           ),
                         ),
                 ),
+                if (PaginationBar.pageCount(_filteredRequests.length) > 1)
+                  Container(
+                    color: Colors.white,
+                    child: PaginationBar(
+                      page: _page,
+                      totalItems: _filteredRequests.length,
+                      onPageChanged: _goToPage,
+                      color: _brandGreen,
+                      padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
+                    ),
+                  ),
               ],
             ),
     );
@@ -534,6 +590,96 @@ class _RequestStatusScreenState extends State<RequestStatusScreen> {
                 color: Colors.grey,
                 size: 20,
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =====================================================
+  // REQUEST CARD (PHONES)
+  // =====================================================
+
+  Widget _buildCompactRow(DocumentRequest req) {
+    final color = _statusColor(req.status);
+
+    return InkWell(
+      onTap: () => _showRequestDetails(req),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.grey.shade100),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    req.documentName,
+                    style: GoogleFonts.poppins(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                      color: Colors.black87,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${req.requestNumber} · '
+                    '${DateFormat('MMM d, yyyy').format(req.createdAt.toLocal())}',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '₱${req.totalAmount.toStringAsFixed(2)}',
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: _brandGreenDark,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    req.status.toUpperCase(),
+                    style: GoogleFonts.poppins(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: Colors.grey,
+              size: 20,
             ),
           ],
         ),

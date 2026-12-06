@@ -24,7 +24,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
   static const Color mutedText = Color(0xFF78877E);
   static const Color borderColor = Color(0xFFE8EEE9);
 
-  static const int pageSize = 15;
+  static const int pageSize = 20;
 
   List<DocumentType> _documents = [];
 

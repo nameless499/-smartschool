@@ -30,15 +30,24 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  /// This screen's own sign-in error. The provider's error is shared with
+  /// other screens (e.g. Forgot Password), so it is copied here only after
+  /// this screen's own sign-in attempt.
+  String? _error;
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
     FocusScope.of(context).unfocus();
+    setState(() => _error = null);
 
-    await context.read<AuthProvider>().signIn(
+    final authProvider = context.read<AuthProvider>();
+    await authProvider.signIn(
       identifier: _emailController.text.trim(),
       password: _passwordController.text,
     );
+
+    if (mounted) setState(() => _error = authProvider.error);
   }
 
   String _getErrorMessage(String? rawError) {
@@ -63,7 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final isLoading = authProvider.isLoading;
-    final error = authProvider.error;
+    final error = _error;
 
     if (authProvider.isAuthenticated && !isLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -16,7 +16,7 @@ class AdminStudentRequestsScreen extends StatefulWidget {
 
 class _AdminStudentRequestsScreenState
     extends State<AdminStudentRequestsScreen> {
-  static const int pageSize = 15;
+  static const int pageSize = 20;
 
   static const Color primaryGreen = Color(0xFF176B3A);
   static const Color backgroundColor = Color(0xFFF5F8F6);

@@ -13,6 +13,8 @@ import '../../routes/app_routes.dart';
 import '../../widgets/notification_bell.dart';
 import '../../widgets/student_bottom_nav_bar.dart';
 import '../chatbot/floating_chatbot.dart';
+import '../../widgets/load_when_profile_ready.dart';
+import '../../utils/names.dart';
 
 class StudentDashboard extends StatefulWidget {
   const StudentDashboard({super.key});
@@ -21,7 +23,8 @@ class StudentDashboard extends StatefulWidget {
   State<StudentDashboard> createState() => _StudentDashboardState();
 }
 
-class _StudentDashboardState extends State<StudentDashboard> {
+class _StudentDashboardState extends State<StudentDashboard>
+    with LoadWhenProfileReady {
   Offset _position = const Offset(20, 400);
   bool _isInitialized = false;
 
@@ -43,10 +46,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
   static const Color _brandGreenDark = Color(0xFF004D26);
 
   @override
-  void initState() {
-    super.initState();
-    _loadDashboardData();
-  }
+  void onProfileReady() => _loadDashboardData();
 
   Future<void> _loadDashboardData() async {
     try {
@@ -287,7 +287,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Hello, ${profile?.fullName.split(' ').first ?? 'Student'}!',
+                              'Hello, ${greetingName(profile?.fullName, fallback: 'Student')}!',
                               style: GoogleFonts.poppins(
                                 fontSize: 28,
                                 fontWeight: FontWeight.bold,

@@ -18,6 +18,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
   final _emailController = TextEditingController();
   bool _submitted = false;
 
+  /// This screen's own reset error. The provider's error is shared with the
+  /// login screen, so a failed sign-in must not show up here.
+  String? _error;
+
   late final AnimationController _animationController;
   late final Animation<double> _scaleAnimation;
   late final Animation<double> _fadeAnimation;
@@ -51,9 +55,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
   void _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final authProvider = context.read<AuthProvider>();
+    setState(() => _error = null);
     await authProvider.resetPassword(_emailController.text.trim());
 
     if (!mounted) return;
+    setState(() => _error = authProvider.error);
     if (authProvider.error == null) {
       setState(() => _submitted = true);
       // Replay animation for the success state
@@ -66,7 +72,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final isLoading = authProvider.isLoading;
-    final error = authProvider.error;
+    final error = _error;
 
     // Responsive check for web/desktop shadow
     final isDesktop = MediaQuery.of(context).size.width > 800;

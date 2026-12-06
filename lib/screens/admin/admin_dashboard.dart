@@ -5,9 +5,11 @@ import 'package:fl_chart/fl_chart.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
+import '../../repositories/document_type_repository.dart';
 import '../../models/document_request.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/app_drawer_menu_button.dart';
+import '../../utils/names.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -18,6 +20,7 @@ class AdminDashboard extends StatefulWidget {
 
 class _AdminDashboardState extends State<AdminDashboard> {
   final DocumentRequestRepository _repository = DocumentRequestRepository();
+  final DocumentTypeRepository _typeRepository = DocumentTypeRepository();
 
   static const Color primary = Color(0xFF176B3A);
   static const Color chartGreen = Color(0xFF006633);
@@ -28,6 +31,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
   bool _isLoading = true;
   List<DocumentRequest> _allRequests = [];
+
+  /// Active document types students can request (same count as Document
+  /// Management), not just the ones that have been requested.
+  int? _activeDocumentTypes;
 
   String _filterMode = 'Daily';
   List<FlSpot> _chartSpots = [];
@@ -49,10 +56,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
     try {
       final requests = await _repository.getAllRequests();
 
+      int? activeTypes;
+      try {
+        activeTypes = (await _typeRepository.getAllDocumentTypes(
+          activeOnly: true,
+        )).length;
+      } catch (_) {
+        activeTypes = null;
+      }
+
       if (!mounted) return;
 
       setState(() {
         _allRequests = requests;
+        _activeDocumentTypes = activeTypes;
         _calculateChartData();
         _calculateMostRequested();
         _isLoading = false;
@@ -188,14 +205,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   int get _documentTypes =>
+      _activeDocumentTypes ??
       _allRequests.map((r) => r.documentName).toSet().length;
 
   String get _firstName {
     final name = context.watch<AuthProvider>().profile?.fullName;
-
-    if (name == null || name.trim().isEmpty) return 'Admin';
-
-    return name.trim().split(' ').first;
+    return greetingName(name, fallback: 'Admin');
   }
 
   String _formatDate(DateTime date) {
@@ -341,6 +356,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
+              showCheckmark: false,
               label: Text(
                 mode,
                 style: GoogleFonts.poppins(
@@ -774,8 +790,8 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 'Admin Dashboard',
                 style: GoogleFonts.poppins(
                   color: textDark,
-                  fontSize: 27,
-                  fontWeight: FontWeight.w900,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
               actions: [

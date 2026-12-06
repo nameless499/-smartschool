@@ -351,7 +351,7 @@ class _AppDrawerState extends State<AppDrawer> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(9),
                   child: Image.asset(
-                    'assets/image/medina logo.jpeg',
+                    'assets/image/medinalogo.jpeg',
                     fit: BoxFit.contain,
                     errorBuilder: (context, error, stackTrace) {
                       return const Icon(

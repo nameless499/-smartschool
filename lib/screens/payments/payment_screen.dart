@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -11,6 +10,8 @@ import '../../models/document_request.dart';
 import '../../widgets/app_drawer.dart';
 import '../../routes/app_routes.dart';
 import '../../widgets/qr_viewer.dart';
+import '../../widgets/load_when_profile_ready.dart';
+import '../../widgets/pagination_bar.dart';
 
 class PaymentScreen extends StatefulWidget {
   final DocumentRequest? initialRequest;
@@ -22,10 +23,20 @@ class PaymentScreen extends StatefulWidget {
 }
 
 class _PaymentScreenState extends State<PaymentScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, LoadWhenProfileReady {
   final DocumentRequestRepository _repository = DocumentRequestRepository();
 
   List<DocumentRequest> _requests = [];
+
+  /// Current page of [_requests], 0-based.
+  int _page = 0;
+  final ScrollController _listScroll = ScrollController();
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    if (_listScroll.hasClients) _listScroll.jumpTo(0);
+  }
+
   bool _isLoading = true;
   bool _initialPaymentHandled = false;
 
@@ -37,12 +48,15 @@ class _PaymentScreenState extends State<PaymentScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadData();
   }
+
+  @override
+  void onProfileReady() => _loadData();
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _listScroll.dispose();
     super.dispose();
   }
 
@@ -77,6 +91,7 @@ class _PaymentScreenState extends State<PaymentScreen>
 
       setState(() {
         _requests = requests;
+        _page = PaginationBar.clampPage(_page, requests.length);
         _isLoading = false;
       });
 
@@ -614,10 +629,20 @@ class _PaymentScreenState extends State<PaymentScreen>
                 onRefresh: _loadData,
                 color: _brandGreen,
                 child: ListView.builder(
+                  controller: _listScroll,
                   padding: const EdgeInsets.all(16),
-                  itemCount: _requests.length,
+                  itemCount: PaginationBar.slice(_requests, _page).length + 1,
                   itemBuilder: (context, index) {
-                    final request = _requests[index];
+                    final pageRows = PaginationBar.slice(_requests, _page);
+                    if (index == pageRows.length) {
+                      return PaginationBar(
+                        page: _page,
+                        totalItems: _requests.length,
+                        onPageChanged: _goToPage,
+                        color: _brandGreen,
+                      );
+                    }
+                    final request = pageRows[index];
                     final isPaid = request.isPaid;
                     final isPending = request.isPaymentPending;
                     final statusColor = _paymentStatusColor(
