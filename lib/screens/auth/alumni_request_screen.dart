@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../routes/app_routes.dart';
+import '../../widgets/privacy_consent_field.dart';
 
 /// For graduates who are not in the student records yet (e.g. older
 /// batches). They send their details and a photo of their diploma or TOR;
@@ -40,6 +41,7 @@ class _AlumniRequestScreenState extends State<AlumniRequestScreen> {
   String? _proofMimeType;
 
   bool _isSubmitting = false;
+  bool _privacyConsent = false;
 
   static const Color _brandGreen = Color(0xFF006633);
   static const Color _brandGreenDark = Color(0xFF004D26);
@@ -164,6 +166,7 @@ class _AlumniRequestScreenState extends State<AlumniRequestScreen> {
           'student-registration',
           body: {
             'action': 'alumni_request',
+            'privacyConsent': _privacyConsent,
             'firstName': _firstNameController.text.trim(),
             'middleName': _middleNameController.text.trim(),
             'lastName': _lastNameController.text.trim(),
@@ -458,7 +461,14 @@ class _AlumniRequestScreenState extends State<AlumniRequestScreen> {
                     const SizedBox(height: 12),
                     _proofPicker(),
 
-                    const SizedBox(height: 26),
+                    const SizedBox(height: 18),
+                    PrivacyConsentField(
+                      value: _privacyConsent,
+                      enabled: !_isSubmitting,
+                      onChanged: (v) => setState(() => _privacyConsent = v),
+                    ),
+
+                    const SizedBox(height: 18),
                     SizedBox(
                       height: 54,
                       child: ElevatedButton(

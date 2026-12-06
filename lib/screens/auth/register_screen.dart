@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../routes/app_routes.dart';
+import '../../widgets/privacy_consent_field.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -37,6 +38,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _coursesLoading = false;
 
   bool get _isAlumni => _registrantType == 'alumni';
+  bool _privacyConsent = false;
 
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
@@ -139,6 +141,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       'contactNumber': _normalizeContact(_contactController.text),
       'personalEmail': _emailController.text.trim().toLowerCase(),
       'registrantType': _registrantType,
+      'privacyConsent': _privacyConsent,
       if (_isAlumni) 'course': _course ?? '',
       if (_isAlumni) 'yearGraduated': _yearGraduatedController.text.trim(),
     };
@@ -831,7 +834,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                       ],
 
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 16),
+
+                      PrivacyConsentField(
+                        value: _privacyConsent,
+                        enabled: !_codeSent && !_isVerifying,
+                        onChanged: (v) => setState(() => _privacyConsent = v),
+                      ),
+
+                      const SizedBox(height: 16),
 
                       // SIGN UP BUTTON
                       SizedBox(

@@ -138,16 +138,16 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: Text(
-          'Delete User Profile?',
+          'Delete User Account?',
           style: GoogleFonts.poppins(
             fontWeight: FontWeight.w700,
             color: textDark,
           ),
         ),
         content: Text(
-          'Are you sure you want to delete the profile of $name?\n\n'
-          'This action deletes the profile record only. '
-          'It does not automatically delete the Supabase Auth account.',
+          'Are you sure you want to delete the account of $name?\n\n'
+          'They will no longer be able to sign in. Their document requests '
+          'and student record are kept.',
           style: GoogleFonts.poppins(fontSize: 12),
         ),
         actions: [
@@ -179,14 +179,31 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     if (confirm != true) return;
 
     try {
-      await _client.from('profiles').delete().eq('id', user['id']);
+      Map<String, dynamic> result;
+      try {
+        final response = await _client.functions.invoke(
+          'manage-staff',
+          body: {'action': 'delete_user', 'userId': user['id']},
+        );
+        result = response.data is Map
+            ? Map<String, dynamic>.from(response.data as Map)
+            : {'success': false, 'message': 'Unexpected response.'};
+      } on FunctionException catch (e) {
+        result = e.details is Map
+            ? Map<String, dynamic>.from(e.details as Map)
+            : {'success': false, 'message': 'The service is unavailable.'};
+      }
+
+      if (result['success'] != true) {
+        throw Exception(result['message'] ?? 'Delete failed.');
+      }
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'User profile deleted successfully.',
+            'User account deleted.',
             style: GoogleFonts.poppins(),
           ),
           backgroundColor: primary,
@@ -201,7 +218,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Failed to delete user: $e',
+            e.toString().replaceFirst('Exception: ', ''),
             style: GoogleFonts.poppins(),
           ),
           backgroundColor: Colors.red,
@@ -545,7 +562,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
           ),
           const SizedBox(width: 4),
           IconButton(
-            tooltip: 'Delete user profile',
+            tooltip: 'Delete user account',
             onPressed: () => _deleteUser(user),
             icon: const Icon(
               Icons.delete_outline_rounded,

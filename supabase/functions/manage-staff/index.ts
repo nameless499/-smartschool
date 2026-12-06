@@ -10,6 +10,10 @@
 // POST { action: "set_status", staffId, active }
 //   -> deactivates (blocks login) or reactivates a staff account.
 //
+// POST { action: "delete_user", userId }
+//   -> deletes a user's login and profile (not their requests or
+//      records). A staff member's entry is marked Inactive.
+//
 // The caller must be signed in as an admin; this is checked here against
 // public.profiles, not taken from the request.
 // =====================================================================
@@ -226,6 +230,40 @@ async function setStaffStatus(
   return json({ success: true, status: active ? "Active" : "Inactive" });
 }
 
+async function deleteUser(
+  admin: SupabaseClient,
+  callerId: string,
+  body: Record<string, unknown>,
+) {
+  const userId = text(body.userId);
+  if (!userId) return fail("No user selected.");
+  if (userId === callerId) return fail("You cannot delete your own account.");
+
+  const { data: profile, error: profileError } = await admin
+    .from("profiles")
+    .select("email")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileError) throw profileError;
+
+  const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
+  if (deleteError && !/not.?found/i.test(deleteError.message)) {
+    throw deleteError;
+  }
+
+  // In case the profile is not removed together with the login.
+  await admin.from("profiles").delete().eq("id", userId);
+
+  if (profile?.email) {
+    await admin
+      .from("staff")
+      .update({ status: "Inactive", updated_at: new Date().toISOString() })
+      .ilike("email", likeExact(profile.email as string));
+  }
+
+  return json({ success: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -268,6 +306,9 @@ Deno.serve(async (req) => {
     const action = text(body.action);
 
     if (action === "create") return await createStaff(admin, body);
+    if (action === "delete_user") {
+      return await deleteUser(admin, userData.user.id, body);
+    }
     if (action === "set_status") {
       return await setStaffStatus(admin, userData.user.id, body);
     }

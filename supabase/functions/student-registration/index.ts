@@ -55,6 +55,9 @@ const ALREADY_LINKED =
   "This student record is already linked to an account. " +
   "Please sign in or contact the Registrar.";
 
+const NO_CONSENT =
+  "Please read and agree to the Data Privacy Notice to continue.";
+
 const GMAIL_IN_USE =
   "This Gmail is already used by another SmartSchool account. " +
   "Please use a different Gmail or sign in.";
@@ -195,6 +198,7 @@ async function handleAlumniRequest(body: Record<string, unknown>) {
   const mimeType = text(body.proofMimeType).toLowerCase();
   const proofBase64 = text(body.proofBase64);
 
+  if (body.privacyConsent !== true) return fail(NO_CONSENT);
   if (!firstName || !lastName) return fail("Please complete your name.");
   if (!course) return fail("Please choose your course.");
   if (!isGraduationYear(yearGraduated)) {
@@ -293,6 +297,7 @@ async function handleAlumniRequest(body: Record<string, unknown>) {
       personal_email: personalEmail,
       proof_path: proofPath,
       proof_type: mimeType,
+      privacy_consent_at: new Date().toISOString(),
     });
 
   if (insertError) {
@@ -442,6 +447,9 @@ Deno.serve(async (req) => {
     if (action !== "send_code" && action !== "verify_and_create") {
       return fail("Unknown action.");
     }
+
+    // Data Privacy Act (RA 10173): consent before any personal data is used.
+    if (body.privacyConsent !== true) return fail(NO_CONSENT);
 
     if (!studentId || !firstName || !lastName) {
       return fail("Please complete your name and Student ID.");
@@ -673,6 +681,7 @@ Deno.serve(async (req) => {
         contact_number: contactNumber,
         personal_email: personalEmail,
         registrant_type: registrantType,
+        privacy_consent_at: new Date().toISOString(),
         course,
         year_graduated: yearGraduated,
       },
