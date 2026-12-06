@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../widgets/app_alerts.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/app_drawer_menu_button.dart';
 import '../../routes/app_routes.dart';
@@ -651,7 +652,9 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
       _showSnack(message);
       await _loadStudents();
     } on PostgrestException catch (e) {
-      if (mounted) _showSnack(e.message, error: true);
+      if (mounted) {
+        await showAppAlert(context, kind: AlertKind.error, message: e.message);
+      }
     } catch (e) {
       if (mounted) _showSnack('Action failed: $e', error: true);
     } finally {

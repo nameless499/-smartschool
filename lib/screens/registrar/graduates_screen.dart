@@ -633,7 +633,37 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
     });
   }
 
+  /// A school year runs mid-June to April: S.Y. 2026-2027 students can be
+  /// marked Graduated from April 1, 2027. The database checks this too.
+  DateTime? get _graduationOpens {
+    final sy = widget.schoolYear ?? '';
+    if (!RegExp(r'^\d{4}-\d{4}$').hasMatch(sy)) return null;
+    return DateTime(int.parse(sy.substring(5)), 4, 1);
+  }
+
+  bool get _schoolYearOngoing {
+    final opens = _graduationOpens;
+    return opens != null && DateTime.now().isBefore(opens);
+  }
+
+  String get _opensLabel {
+    final opens = _graduationOpens;
+    return opens == null ? '' : 'April 1, ${opens.year}';
+  }
+
   Future<void> _markGraduated(List<_Grad> list) async {
+    if (_schoolYearOngoing) {
+      await showAppAlert(
+        context,
+        kind: AlertKind.warning,
+        title: 'School year is still ongoing',
+        message:
+            'S.Y. ${widget.schoolYear} ends in April ${_graduationOpens!.year}. '
+            'You can mark students as Graduated from $_opensLabel.',
+      );
+      return;
+    }
+
     final ok = await _confirm(
       'Mark ${list.length} as Graduated?',
       'They will become Alumni right away. Alumni sign in to the Alumni '
@@ -706,7 +736,9 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
           'These students will graduate. Marking them Graduated makes them '
           'Alumni right away.';
       empty = 'No graduating students left. They are now Alumni.';
-      note = 'Graduated students sign in as Alumni.';
+      note = _schoolYearOngoing
+          ? 'School year ongoing · available from $_opensLabel.'
+          : 'Graduated students sign in as Alumni.';
       actionLabel = 'Mark ${shown.length} as Graduated';
       action = shown.isEmpty ? null : () => _markGraduated(shown);
     } else if (_showComplete) {
