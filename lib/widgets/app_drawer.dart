@@ -290,12 +290,12 @@ class _AppDrawerState extends State<AppDrawer> {
                 ),
 
                 _item(
-                  icon: Icons.upload_file_rounded,
-                  label: 'Import Graduates',
-                  active: currentPath == AppRoutes.graduateImport,
+                  icon: Icons.school_outlined,
+                  label: 'Graduates',
+                  active: currentPath == AppRoutes.graduates,
                   onTap: () {
                     _closeDrawerIfNeeded(context);
-                    context.go(AppRoutes.graduateImport);
+                    context.go(AppRoutes.graduates);
                   },
                 ),
               ],

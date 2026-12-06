@@ -1,0 +1,1008 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../widgets/app_alerts.dart';
+import '../../widgets/staff_page_scaffold.dart';
+
+const Color _green = Color(0xFF006633);
+const Color _greenDark = Color(0xFF004D26);
+const Color _line = Color(0xFFDDE7E1);
+const Color _muted = Color(0xFF55615A);
+const Color _orange = Color(0xFF9A4A00);
+
+/// One student shown on the Graduates page or in the import pop-up.
+class _Grad {
+  _Grad(Map<String, dynamic> row)
+    : studentId = (row['student_id'] ?? '').toString(),
+      name = (row['full_name'] ?? '').toString().trim(),
+      course = (row['course'] ?? '').toString().trim(),
+      yearLevel = (row['year_level'] ?? '').toString(),
+      standing = (row['academic_standing'] ?? 'Regular').toString(),
+      enrollment = (row['enrollment_status'] ?? '').toString(),
+      schoolYearEnrolled = (row['school_year'] ?? '').toString(),
+      yearGraduated = (row['year_graduated'] ?? '').toString().trim();
+
+  final String studentId;
+  final String name;
+  final String course;
+  String yearLevel;
+  final String standing;
+  String enrollment;
+  final String schoolYearEnrolled;
+  String yearGraduated;
+
+  bool get isAlumni => enrollment == 'Graduated';
+  bool get isGraduating => !isAlumni && yearLevel == 'Graduating';
+  bool get isFourthYear => !isAlumni && yearLevel == '4th Year';
+  bool get isComplete => standing == 'Regular';
+
+  String get status => isAlumni ? 'Alumni' : 'Graduating';
+
+  /// Graduating students belong to the school year they are enrolled in;
+  /// alumni to the school year that ended in their graduation year.
+  String get schoolYear {
+    if (isAlumni) {
+      final y = int.tryParse(yearGraduated);
+      return y == null ? '' : '${y - 1}-$y';
+    }
+    return schoolYearEnrolled;
+  }
+
+  String get displayName => name.isEmpty ? studentId : name;
+}
+
+/// Registrar page: graduating students and alumni, filtered by status and
+/// school year. "Import graduates" opens the pop-up that moves complete
+/// 4th-year students to Graduating and graduating students to Alumni.
+class GraduatesScreen extends StatefulWidget {
+  const GraduatesScreen({super.key});
+
+  @override
+  State<GraduatesScreen> createState() => _GraduatesScreenState();
+}
+
+class _GraduatesScreenState extends State<GraduatesScreen> {
+  final _search = TextEditingController();
+
+  List<_Grad> _all = [];
+  String? _currentSchoolYear;
+  bool _loading = true;
+  String? _loadError;
+
+  String _status = 'All'; // All | Graduating | Alumni
+  String _schoolYear = 'All';
+
+  static const _columns =
+      'student_id, full_name, course, year_level, academic_standing, '
+      'enrollment_status, school_year, year_graduated';
+
+  @override
+  void initState() {
+    super.initState();
+    _search.addListener(() => setState(() {}));
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+
+    final client = Supabase.instance.client;
+
+    try {
+      Future<List<Map<String, dynamic>>> fetchAll(
+        PostgrestFilterBuilder<List<Map<String, dynamic>>> Function() query,
+      ) async {
+        const pageSize = 1000;
+        final rows = <Map<String, dynamic>>[];
+        for (var from = 0; ; from += pageSize) {
+          final page = await query()
+              .order('full_name')
+              .range(from, from + pageSize - 1);
+          rows.addAll(page);
+          if (page.length < pageSize) break;
+        }
+        return rows;
+      }
+
+      final current = await fetchAll(
+        () => client
+            .from('students')
+            .select(_columns)
+            .eq('enrollment_status', 'Enrolled')
+            .inFilter('year_level', ['4th Year', 'Graduating']),
+      );
+      final alumni = await fetchAll(
+        () => client
+            .from('students')
+            .select(_columns)
+            .eq('enrollment_status', 'Graduated'),
+      );
+
+      String? schoolYear;
+      try {
+        final term = await client
+            .from('academic_terms')
+            .select('school_year')
+            .eq('is_current', true)
+            .maybeSingle();
+        schoolYear = term?['school_year']?.toString();
+      } catch (_) {
+        schoolYear = null;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _all = [...current, ...alumni].map(_Grad.new).toList();
+        _currentSchoolYear = schoolYear;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = 'Could not load the students. Please try again.';
+      });
+    }
+  }
+
+  /// Only graduating students and alumni appear on this page.
+  List<_Grad> get _listed =>
+      _all.where((s) => s.isGraduating || s.isAlumni).toList();
+
+  List<String> get _schoolYears {
+    final years =
+        _listed.map((s) => s.schoolYear).where((y) => y.isNotEmpty).toSet()
+            .toList()
+          ..sort((a, b) => b.compareTo(a));
+    return ['All', ...years];
+  }
+
+  List<_Grad> _filtered() {
+    final q = _search.text.trim().toLowerCase();
+    return _listed.where((s) {
+      if (_schoolYear != 'All' && s.schoolYear != _schoolYear) return false;
+      if (_status != 'All' && s.status != _status) return false;
+      if (q.isNotEmpty &&
+          !s.name.toLowerCase().contains(q) &&
+          !s.studentId.toLowerCase().contains(q)) {
+        return false;
+      }
+      return true;
+    }).toList()..sort((a, b) {
+      // Graduating first, then the newest alumni.
+      final byStatus = (a.isAlumni ? 1 : 0).compareTo(b.isAlumni ? 1 : 0);
+      if (byStatus != 0) return byStatus;
+      final byYear = b.schoolYear.compareTo(a.schoolYear);
+      if (byYear != 0) return byYear;
+      return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+    });
+  }
+
+  Future<void> _openImport() async {
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _ImportGraduatesDialog(
+        students: _all,
+        schoolYear: _currentSchoolYear,
+      ),
+    );
+    if (changed == true && mounted) {
+      setState(() {
+        _status = 'All';
+        _schoolYear = 'All';
+      });
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StaffPageScaffold(
+      title: 'Graduates',
+      body: RefreshIndicator(
+        color: _green,
+        onRefresh: _load,
+        child: _buildBody(),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator(color: _green));
+    }
+
+    if (_loadError != null) {
+      return ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const SizedBox(height: 60),
+          Text(
+            _loadError!,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(fontSize: 14, color: _muted),
+          ),
+          const SizedBox(height: 14),
+          Center(
+            child: FilledButton(
+              onPressed: _load,
+              style: FilledButton.styleFrom(backgroundColor: _green),
+              child: const Text('Try again'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final rows = _filtered();
+    final years = _schoolYears;
+    if (!years.contains(_schoolYear)) _schoolYear = 'All';
+
+    final inYear = _listed
+        .where((s) => _schoolYear == 'All' || s.schoolYear == _schoolYear)
+        .toList();
+    final counts = {
+      'All': inYear.length,
+      'Graduating': inYear.where((s) => s.isGraduating).length,
+      'Alumni': inYear.where((s) => s.isAlumni).length,
+    };
+
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          sliver: SliverToBoxAdapter(
+            child: _buildHeader(counts, years),
+          ),
+        ),
+        if (rows.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Text(
+                _listed.isEmpty
+                    ? 'No graduating students or alumni yet. '
+                          'Press “Import graduates” to start.'
+                    : 'No students with this status and school year.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(fontSize: 13.5, color: _muted),
+              ),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            sliver: SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (context, i) => _FadeIn(
+                key: ValueKey(
+                  '${rows[i].studentId}-$_status-$_schoolYear-${rows[i].status}',
+                ),
+                index: i,
+                child: _GradTile(student: rows[i]),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildHeader(Map<String, int> counts, List<String> years) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 14,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Graduating students and alumni',
+                      style: GoogleFonts.poppins(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: _greenDark,
+                      ),
+                    ),
+                    Text(
+                      'Graduated students become Alumni automatically.',
+                      style: GoogleFonts.poppins(fontSize: 12.5, color: _muted),
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _openImport,
+                icon: const Icon(Icons.school_outlined, size: 19),
+                label: const Text('Import graduates'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _green,
+                  minimumSize: const Size(0, 46),
+                  textStyle: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final s in ['All', 'Graduating', 'Alumni'])
+                _pill(
+                  label: '$s · ${counts[s]}',
+                  selected: _status == s,
+                  onTap: () => setState(() => _status = s),
+                ),
+              const SizedBox(width: 6),
+              _schoolYearPicker(years),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _search,
+            decoration: InputDecoration(
+              hintText: 'Search name or student ID',
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+              filled: true,
+              fillColor: const Color(0xFFF8FBF9),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFC9D6CE)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFFC9D6CE)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _schoolYearPicker(List<String> years) {
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FBF9),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFC9D6CE)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: _schoolYear,
+          borderRadius: BorderRadius.circular(12),
+          style: GoogleFonts.poppins(fontSize: 13, color: Colors.black87),
+          items: [
+            for (final y in years)
+              DropdownMenuItem(
+                value: y,
+                child: Text(y == 'All' ? 'All school years' : 'S.Y. $y'),
+              ),
+          ],
+          onChanged: (v) => setState(() => _schoolYear = v ?? 'All'),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small rounded filter button.
+Widget _pill({
+  required String label,
+  required bool selected,
+  required VoidCallback onTap,
+}) {
+  return Material(
+    color: selected ? _green : Colors.white,
+    shape: StadiumBorder(
+      side: BorderSide(color: selected ? _green : const Color(0xFFC9D6CE)),
+    ),
+    child: InkWell(
+      customBorder: const StadiumBorder(),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Text(
+          label,
+          style: GoogleFonts.poppins(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : _greenDark,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _chip(String label, Color bg, Color fg) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      label,
+      style: GoogleFonts.poppins(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w600,
+        color: fg,
+      ),
+    ),
+  );
+}
+
+class _GradTile extends StatelessWidget {
+  const _GradTile({required this.student});
+
+  final _Grad student;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = student;
+    final details = [
+      s.studentId,
+      if (s.course.isNotEmpty) s.course,
+      if (s.schoolYear.isNotEmpty) 'S.Y. ${s.schoolYear}',
+    ].join(' · ');
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _line),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.displayName,
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  details,
+                  style: GoogleFonts.poppins(fontSize: 12, color: _muted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          s.isAlumni
+              ? _chip('Alumni', const Color(0xFFE8F5E9), _green)
+              : _chip('Graduating', const Color(0xFFFFF3E0), _orange),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fades and slides a list item in, one after another.
+class _FadeIn extends StatelessWidget {
+  const _FadeIn({super.key, required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+
+    final delay = (index.clamp(0, 12)) * 35;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: 260 + delay),
+      curve: Interval(
+        delay / (260 + delay),
+        1,
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 14),
+          child: child,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+// ============================================================
+// IMPORT POP-UP
+// ============================================================
+
+class _ImportGraduatesDialog extends StatefulWidget {
+  const _ImportGraduatesDialog({
+    required this.students,
+    required this.schoolYear,
+  });
+
+  /// Shared with the page: changes made here show up there when it closes.
+  final List<_Grad> students;
+  final String? schoolYear;
+
+  @override
+  State<_ImportGraduatesDialog> createState() => _ImportGraduatesDialogState();
+}
+
+class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
+  bool _onGraduatingTab = false;
+  bool _showComplete = true;
+  bool _busy = false;
+  bool _changed = false;
+  String? _done;
+
+  List<_Grad> get _fourthYear =>
+      widget.students.where((s) => s.isFourthYear).toList()
+        ..sort((a, b) => a.displayName.compareTo(b.displayName));
+  List<_Grad> get _graduating =>
+      widget.students.where((s) => s.isGraduating).toList()
+        ..sort((a, b) => a.displayName.compareTo(b.displayName));
+
+  Future<bool> _confirm(String title, String message, String action) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          title,
+          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 17),
+        ),
+        content: Text(message, style: GoogleFonts.poppins(fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _green),
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _addToGraduating(List<_Grad> list) async {
+    final ok = await _confirm(
+      'Add ${list.length} to Graduating?',
+      'These complete 4th-year students will be on the Graduating list '
+          'of S.Y. ${widget.schoolYear ?? 'this school year'}.',
+      'Add to Graduating',
+    );
+    if (!ok) return;
+
+    await _run(() async {
+      final result = await Supabase.instance.client.rpc(
+        'mark_students_graduating',
+        params: {'p_student_ids': list.map((s) => s.studentId).toList()},
+      );
+      final count = result is Map ? result['graduating_count'] ?? 0 : 0;
+      for (final s in list) {
+        s.yearLevel = 'Graduating';
+      }
+      return '$count student(s) added to Graduating.';
+    });
+  }
+
+  Future<void> _markGraduated(List<_Grad> list) async {
+    final ok = await _confirm(
+      'Mark ${list.length} as Graduated?',
+      'They will become Alumni right away. Alumni sign in to the Alumni '
+          'portal and can request graduate documents.',
+      'Mark as Graduated',
+    );
+    if (!ok) return;
+
+    await _run(() async {
+      final result = await Supabase.instance.client.rpc(
+        'mark_students_graduated',
+        params: {'p_student_ids': list.map((s) => s.studentId).toList()},
+      );
+      final map = result is Map ? result : const {};
+      final year = (map['year_graduated'] ?? '').toString();
+      for (final s in list) {
+        s.enrollment = 'Graduated';
+        if (year.isNotEmpty) s.yearGraduated = year;
+      }
+      final count = map['graduated_count'] ?? 0;
+      return '$count student(s) are now Alumni'
+          '${year.isEmpty ? '' : ' (Class of $year)'}.';
+    });
+  }
+
+  Future<void> _run(Future<String> Function() action) async {
+    setState(() {
+      _busy = true;
+      _done = null;
+    });
+    try {
+      final message = await action();
+      if (!mounted) return;
+      setState(() {
+        _changed = true;
+        _done = message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      await showAppAlert(
+        context,
+        kind: AlertKind.error,
+        message: e is PostgrestException
+            ? e.message
+            : 'Could not save the change. Please try again.',
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    final fourth = _fourthYear;
+    final complete = fourth.where((s) => s.isComplete).toList();
+    final incomplete = fourth.where((s) => !s.isComplete).toList();
+    final graduating = _graduating;
+
+    final List<_Grad> shown;
+    final String hint;
+    final String empty;
+    final String note;
+    String? actionLabel;
+    VoidCallback? action;
+
+    if (_onGraduatingTab) {
+      shown = graduating;
+      hint =
+          'These students will graduate. Marking them Graduated makes them '
+          'Alumni right away.';
+      empty = 'No graduating students left. They are now Alumni.';
+      note = 'Graduated students sign in as Alumni.';
+      actionLabel = 'Mark ${shown.length} as Graduated';
+      action = shown.isEmpty ? null : () => _markGraduated(shown);
+    } else if (_showComplete) {
+      shown = complete;
+      hint = 'Regular standing: ready for the Graduating list.';
+      empty = 'No complete 4th-year students left to add.';
+      note = 'Everyone in this list will be added.';
+      actionLabel = 'Add ${shown.length} to Graduating';
+      action = shown.isEmpty ? null : () => _addToGraduating(shown);
+    } else {
+      shown = incomplete;
+      hint =
+          'Irregular standing: they can’t be added yet. Set them to '
+          'Regular in Student Records once their records are complete.';
+      empty = 'No incomplete 4th-year students.';
+      note = 'Once complete, they move to Complete.';
+    }
+
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 640,
+          maxHeight: size.height * 0.88,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 16, 12, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Import graduates'
+                      '${widget.schoolYear == null ? '' : ' · ${widget.schoolYear}'}',
+                      style: GoogleFonts.poppins(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: _greenDark,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.pop(context, _changed),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: Color(0xFFEDF2EF))),
+              ),
+              child: Row(
+                children: [
+                  _tab('4th Year', fourth.length, !_onGraduatingTab, () {
+                    setState(() {
+                      _onGraduatingTab = false;
+                      _done = null;
+                    });
+                  }),
+                  _tab('Graduating', graduating.length, _onGraduatingTab, () {
+                    setState(() {
+                      _onGraduatingTab = true;
+                      _done = null;
+                    });
+                  }),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(22, 14, 22, 14),
+                children: [
+                  if (!_onGraduatingTab) ...[
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        _pill(
+                          label: 'Complete · ${complete.length}',
+                          selected: _showComplete,
+                          onTap: () => setState(() => _showComplete = true),
+                        ),
+                        _pill(
+                          label: 'Incomplete · ${incomplete.length}',
+                          selected: !_showComplete,
+                          onTap: () => setState(() => _showComplete = false),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  Text(
+                    hint,
+                    style: GoogleFonts.poppins(fontSize: 12.5, color: _muted),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_done != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8F5E9),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: _green,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _done!,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12.5,
+                                color: _greenDark,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (shown.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Text(
+                        empty,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontSize: 13.5,
+                          color: _muted,
+                        ),
+                      ),
+                    )
+                  else
+                    for (var i = 0; i < shown.length; i++)
+                      _FadeIn(
+                        key: ValueKey(
+                          '${shown[i].studentId}-$_onGraduatingTab-$_showComplete',
+                        ),
+                        index: i,
+                        child: _candidateTile(shown[i]),
+                      ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 14),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFAFCFB),
+                border: Border(top: BorderSide(color: Color(0xFFEDF2EF))),
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 10,
+                children: [
+                  Text(
+                    note,
+                    style: GoogleFonts.poppins(fontSize: 12.5, color: _muted),
+                  ),
+                  if (actionLabel != null)
+                    FilledButton(
+                      onPressed: _busy ? null : action,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _green,
+                        minimumSize: const Size(0, 46),
+                        textStyle: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(actionLabel),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tab(String label, int count, bool selected, VoidCallback onTap) {
+    return InkWell(
+      onTap: _busy ? null : onTap,
+      child: Container(
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? _green : Colors.transparent,
+              width: 3,
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: selected ? _greenDark : _muted,
+              ),
+            ),
+            const SizedBox(width: 6),
+            _chip(
+              '$count',
+              selected ? _green : const Color(0xFFE6EEE9),
+              selected ? Colors.white : const Color(0xFF3B4A41),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _candidateTile(_Grad s) {
+    final Widget chip;
+    String? extra;
+    if (s.isGraduating) {
+      chip = _chip('Graduating', const Color(0xFFFFF3E0), _orange);
+    } else if (s.isComplete) {
+      chip = _chip('Complete', const Color(0xFFE8F5E9), _green);
+    } else {
+      chip = _chip('Incomplete', const Color(0xFFFDECEA), const Color(0xFFB3261E));
+      extra = 'Irregular standing';
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _line),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.displayName,
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  '${s.studentId}${s.course.isEmpty ? '' : ' · ${s.course}'}'
+                  ' · 4th Year',
+                  style: GoogleFonts.poppins(fontSize: 12, color: _muted),
+                ),
+                if (extra != null)
+                  Text(
+                    extra,
+                    style: GoogleFonts.poppins(fontSize: 12, color: _orange),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          chip,
+        ],
+      ),
+    );
+  }
+}

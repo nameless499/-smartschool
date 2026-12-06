@@ -452,9 +452,14 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
   Future<void> _markSelectedGraduated() async {
     if (_selectedIds.isEmpty) return;
 
-    final yearController = TextEditingController(
-      text: DateTime.now().year.toString(),
-    );
+    // A school year runs mid-June to April: 2026-2027 graduates are the
+    // Class of 2027.
+    final schoolYear = (_currentTerm?['school_year'] ?? '').toString();
+    final now = DateTime.now();
+    final classOf = RegExp(r'^\d{4}-\d{4}$').hasMatch(schoolYear)
+        ? schoolYear.substring(5)
+        : (now.month >= 6 ? now.year + 1 : now.year).toString();
+    final yearController = TextEditingController(text: classOf);
 
     final confirmed = await showDialog<bool>(
       context: context,

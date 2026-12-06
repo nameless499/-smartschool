@@ -24,7 +24,7 @@ import '../screens/registrar/document_processing_screen.dart';
 import '../screens/registrar/student_detail_screen.dart';
 import '../screens/registrar/verify_staff_screen.dart';
 import '../screens/registrar/request_detail_screen.dart';
-import '../screens/registrar/graduate_import_screen.dart';
+import '../screens/registrar/graduates_screen.dart';
 import '../screens/registrar/alumni_requests_screen.dart';
 
 import '../screens/admin/admin_dashboard.dart';
@@ -75,7 +75,7 @@ class AppRoutes {
   static const String studentDetail = '/registrar/student/detail';
   static const String requestDetail = '/registrar/request/detail';
   static const String verifyStaff = '/staff/verify';
-  static const String graduateImport = '/registrar/graduates/import';
+  static const String graduates = '/registrar/graduates';
   static const String alumniRequests = '/registrar/alumni-requests';
 
   // SCANNER
@@ -309,9 +309,9 @@ class AppRoutes {
         builder: (context, state) => const StudentRecordsScreen(),
       ),
       GoRoute(
-        path: graduateImport,
-        name: 'graduateImport',
-        builder: (context, state) => const GraduateImportScreen(),
+        path: graduates,
+        name: 'graduates',
+        builder: (context, state) => const GraduatesScreen(),
       ),
       GoRoute(
         path: alumniRequests,
