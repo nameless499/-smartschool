@@ -38,7 +38,7 @@
 // =====================================================================
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import nodemailer from "npm:nodemailer@6";
+import { escapeHtml, sendMail } from "../_shared/mail.ts";
 
 const CODE_TTL_MINUTES = 10;
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -121,36 +121,6 @@ function sameHash(a: string, b: string): boolean {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
-
-async function sendMail(message: {
-  to: string;
-  subject: string;
-  text: string;
-  html: string;
-}) {
-  const user = Deno.env.get("GMAIL_USER");
-  const pass = Deno.env.get("GMAIL_APP_PASSWORD");
-  const fromName =
-    Deno.env.get("MAIL_FROM_NAME") ?? "Medina College SmartSchool";
-
-  if (!user || !pass) {
-    throw new Error("GMAIL_USER / GMAIL_APP_PASSWORD secrets are not set.");
-  }
-
-  // Supabase Edge Functions block port 587, so use implicit TLS on 465.
-  const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: { user, pass },
-  });
-
-  await transporter.sendMail({ from: `"${fromName}" <${user}>`, ...message });
 }
 
 async function sendCodeEmail(to: string, code: string, firstName: string) {

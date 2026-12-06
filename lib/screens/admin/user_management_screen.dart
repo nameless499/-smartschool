@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../widgets/app_drawer.dart';
+import 'staff_accounts_section.dart';
 
 class UserManagementScreen extends StatefulWidget {
   const UserManagementScreen({super.key});
@@ -723,6 +724,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 const SizedBox(height: 5),
                 const SizedBox(height: 22),
                 _buildSummaryCards(),
+                const SizedBox(height: 26),
+                StaffAccountsSection(onChanged: _loadUsers),
                 const SizedBox(height: 26),
                 Container(
                   width: double.infinity,
