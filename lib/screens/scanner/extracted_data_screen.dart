@@ -408,7 +408,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
       return 'Complete first name, last name, and student ID';
     }
 
-    return '$firstName.$lastName$studentId@medina.edu.ph';
+    return '$firstName.$lastName$studentId@gmail.com';
   }
 
   // ============================================================
@@ -634,7 +634,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
                   _confirmRow('Academic Standing', _academicStanding),
                   const Divider(height: 22),
                   const Text(
-                    'Generated Medina Email',
+                    'Generated Student Email',
                     style: TextStyle(
                       fontSize: 12,
                       color: Colors.black54,
@@ -768,7 +768,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Generated Medina registration email:',
+                'Generated student email:',
                 style: TextStyle(fontSize: 12.5),
               ),
               const SizedBox(height: 8),
@@ -1360,7 +1360,7 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Generated Medina Email Preview',
+                  'Generated Student Email Preview',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,

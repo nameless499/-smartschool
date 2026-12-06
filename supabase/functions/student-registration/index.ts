@@ -11,7 +11,7 @@
 // POST { action: "verify_and_create", ...same details..., code, password }
 //   -> checks the code, then creates the Auth account with the student's
 //      verified Gmail as the login (already confirmed). The generated
-//      Medina email stays on the student record only.
+//      student email (@gmail.com) stays on the student record only.
 //
 // Both actions also take registrantType ("student" | "alumni" | "former"). Alumni must
 // also send course and yearGraduated, and these must match the graduate
