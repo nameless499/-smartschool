@@ -10,6 +10,7 @@ import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
 import '../../widgets/app_drawer.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/qr_viewer.dart';
 
 class PaymentScreen extends StatefulWidget {
   final DocumentRequest? initialRequest;
@@ -365,40 +366,10 @@ class _PaymentScreenState extends State<PaymentScreen>
                       const SizedBox(height: 10),
 
                       Center(
-                        child: Container(
-                          width: 230,
-                          height: 230,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.grey.shade300),
-                          ),
-                          child: Image.asset(
-                            'assets/payment/gcash_qr.png',
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) {
-                              return Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.qr_code_2_rounded,
-                                    size: 60,
-                                    color: Colors.grey.shade400,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'GCash QR image not found.',
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 11,
-                                      color: Colors.red,
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
+                        child: const TappableQr(
+                          assetPath: 'assets/payment/gcash_qr.png',
+                          title: 'GCash School QR Code',
+                          size: 230,
                         ),
                       ),
 

@@ -1,9 +1,11 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 
 import '../providers/auth_provider.dart';
 import '../routes/app_routes.dart';
+import '../widgets/app_alerts.dart';
 
 class AppDrawer extends StatefulWidget {
   final bool sidebarMode;
@@ -172,18 +174,20 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
 
-                _item(
-                  icon: Icons.document_scanner_outlined,
-                  label: 'Scanner',
-                  active:
-                      currentPath == AppRoutes.scanner ||
-                      currentPath == AppRoutes.scannerPreview ||
-                      currentPath == AppRoutes.scannerExtract,
-                  onTap: () {
-                    _closeDrawerIfNeeded(context);
-                    context.go(AppRoutes.scanner);
-                  },
-                ),
+                // The scanner needs the phone camera: app only, not website.
+                if (!kIsWeb)
+                  _item(
+                    icon: Icons.document_scanner_outlined,
+                    label: 'Scanner',
+                    active:
+                        currentPath == AppRoutes.scanner ||
+                        currentPath == AppRoutes.scannerPreview ||
+                        currentPath == AppRoutes.scannerExtract,
+                    onTap: () {
+                      _closeDrawerIfNeeded(context);
+                      context.go(AppRoutes.scanner);
+                    },
+                  ),
 
                 _item(
                   icon: Icons.task_alt_rounded,
@@ -626,14 +630,8 @@ class _AppDrawerState extends State<AppDrawer> {
               borderRadius: BorderRadius.circular(10),
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
-                onTap: () async {
-                  _closeDrawerIfNeeded(context);
-                  await authProvider.signOut();
-
-                  if (context.mounted) {
-                    context.go(AppRoutes.login);
-                  }
-                },
+                // Ask first; the drawer stays open behind the dialog.
+                onTap: () => confirmAndSignOut(context),
                 child: SizedBox(
                   height: 43,
                   child: Row(

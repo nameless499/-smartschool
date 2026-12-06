@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -166,6 +167,13 @@ class AppRoutes {
         if (isStaffVerified && path == verifyStaff) {
           return role == 'admin' ? adminDashboard : registrarDashboard;
         }
+      }
+
+      // SCANNER: MOBILE APP ONLY
+      // Forms are scanned with the phone camera, so the website has no
+      // scanner; old links go to the dashboard.
+      if (kIsWeb && path.startsWith(scanner)) {
+        return _defaultRouteForRole(role);
       }
 
       // PAYMENT MONITORING: ADMIN AND REGISTRAR ONLY

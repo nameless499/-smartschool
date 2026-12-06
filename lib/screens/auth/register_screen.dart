@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../routes/app_routes.dart';
+import '../../widgets/app_alerts.dart';
 import '../../widgets/privacy_consent_field.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -212,7 +213,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       final resendAfter = result['resendAfterSeconds'];
       _startResendTimer(resendAfter is int ? resendAfter : 60);
 
-      _showInfo('Details verified. A 6-digit code was sent to $_maskedEmail.');
+      _showInfo(
+        'Your details matched the school records. A 6-digit code was sent '
+        'to $_maskedEmail. Check your spam folder if you do not see it.',
+      );
     } catch (e) {
       if (!mounted) return;
       _showError(e.toString().replaceFirst(RegExp(r'^Exception:\s*'), ''));
@@ -245,7 +249,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         return;
       }
 
-      final loginEmail = result['loginEmail']?.toString() ??
+      final loginEmail =
+          result['loginEmail']?.toString() ??
           _emailController.text.trim().toLowerCase();
 
       _resendTimer?.cancel();
@@ -377,27 +382,22 @@ class _RegisterScreenState extends State<RegisterScreen> {
   // MESSAGES
   // =========================================================
 
-  void _showInfo(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins(fontSize: 12)),
-        backgroundColor: _brandGreen,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 5),
-      ),
+  // Messages are pop-ups, so they cannot be missed at the bottom.
+  Future<void> _showInfo(String message) {
+    return showAppAlert(
+      context,
+      title: 'Code Sent',
+      message: message,
+      kind: AlertKind.success,
     );
   }
 
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins(fontSize: 12)),
-        backgroundColor: Colors.redAccent,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 5),
-      ),
+  Future<void> _showError(String message) {
+    return showAppAlert(
+      context,
+      title: 'Registration not completed',
+      message: message,
+      kind: AlertKind.error,
     );
   }
 
@@ -677,8 +677,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
                         helperText:
-                            'A 6-digit code will be sent here. After '
-                            'verification you will sign in with this Gmail.',
+                            'Use the Gmail you gave the Registrar. A 6-digit '
+                            'code will be sent there, and you will sign in '
+                            'with it.',
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
                             return 'Enter your Gmail address';
@@ -943,7 +944,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   static const _typeDescriptions = {
     'student': 'I am currently studying at Medina (enrolled or on a break).',
     'alumni': 'I graduated from Medina.',
-    'former': 'I studied at Medina but did not graduate (transferred to '
+    'former':
+        'I studied at Medina but did not graduate (transferred to '
         'another school or stopped studying).',
   };
 
@@ -955,10 +957,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SizedBox(height: 8),
         Text(
           _typeDescriptions[_registrantType]!,
-          style: GoogleFonts.poppins(
-            fontSize: 11,
-            color: Colors.grey.shade700,
-          ),
+          style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey.shade700),
         ),
       ],
     );
@@ -1033,10 +1032,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
           DropdownMenuItem(value: course, child: Text(course)),
       ],
       onChanged: _codeSent ? null : (value) => setState(() => _course = value),
-      validator: (value) =>
-          _isAlumni && (value == null || value.isEmpty)
-              ? 'Choose the course you graduated from'
-              : null,
+      validator: (value) => _isAlumni && (value == null || value.isEmpty)
+          ? 'Choose the course you graduated from'
+          : null,
     );
   }
 

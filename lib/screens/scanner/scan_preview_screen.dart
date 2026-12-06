@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../services/ocr_service.dart';
 import '../../services/ocr_service_factory.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_alerts.dart';
 
 class ScanPreviewScreen extends StatefulWidget {
   final XFile? imageFile;
@@ -22,7 +23,6 @@ class ScanPreviewScreen extends StatefulWidget {
 
 class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
   bool _isProcessing = false;
-  String? _errorMessage;
   String _processingMessage = 'Preparing image...';
 
   String _getMimeType(String path) {
@@ -47,17 +47,15 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
     if (widget.imageFile == null || _isProcessing) return;
 
     if (kIsWeb) {
-      setState(() {
-        _errorMessage =
-            'OCR scanning is currently available on Android and iOS. '
-            'Please use the mobile app.';
-      });
+      _showScanError(
+        'OCR scanning is currently available on Android and iOS. '
+        'Please use the mobile app.',
+      );
       return;
     }
 
     setState(() {
       _isProcessing = true;
-      _errorMessage = null;
       _processingMessage = 'Reading text with ML Kit...';
     });
 
@@ -181,11 +179,10 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
       debugPrint('=========================================');
 
       if (mounted) {
-        setState(() {
-          _errorMessage =
-              'The AI scanner could not process this image. '
-              'Check your internet connection and try again.';
-        });
+        _showScanError(
+          'The AI scanner could not process this image. '
+          'Check your internet connection and try again.',
+        );
       }
     } catch (e, stackTrace) {
       debugPrint('========== SCANNER ERROR ==========');
@@ -194,9 +191,7 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
       debugPrint('===================================');
 
       if (mounted) {
-        setState(() {
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
-        });
+        _showScanError(e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
       ocrService.dispose();
@@ -299,7 +294,6 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
             children: [
               Expanded(child: _buildPreview(colors)),
               const SizedBox(height: 20),
-              _buildErrorBanner(colors),
               _buildActions(colors),
               const SizedBox(height: 12),
               Row(
@@ -399,41 +393,14 @@ class _ScanPreviewScreenState extends State<ScanPreviewScreen> {
     );
   }
 
-  Widget _buildErrorBanner(ColorScheme colors) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
-      child: _errorMessage == null
-          ? const SizedBox.shrink()
-          : Container(
-              key: const ValueKey('error-banner'),
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    color: colors.onErrorContainer,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      _errorMessage!,
-                      style: TextStyle(
-                        color: colors.onErrorContainer,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  // A failed scan matters, so it is a pop-up the registrar closes.
+  void _showScanError(String message) {
+    if (!mounted) return;
+    showAppAlert(
+      context,
+      title: 'Scan failed',
+      message: message,
+      kind: AlertKind.error,
     );
   }
 

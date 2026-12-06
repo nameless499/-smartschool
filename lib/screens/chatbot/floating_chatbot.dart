@@ -32,6 +32,12 @@ class _FloatingChatbotState extends State<FloatingChatbot>
   bool _isHistoryLoading = false;
   bool _isSidebarVisible = true;
 
+  // On narrow screens the history slides in from the left over the chat.
+  bool _isHistoryDrawerOpen = false;
+
+  // The chat window is wide enough to keep the history beside the chat.
+  static const double _inlineSidebarMinWidth = 720;
+
   // Chatbot-only theme setting.
   bool _isDarkMode = false;
 
@@ -176,6 +182,7 @@ class _FloatingChatbotState extends State<FloatingChatbot>
       _conversationId = null;
       _showWelcomeMessage();
       _messageController.clear();
+      _isHistoryDrawerOpen = false;
     });
 
     _scrollToBottom();
@@ -260,6 +267,7 @@ class _FloatingChatbotState extends State<FloatingChatbot>
 
     setState(() {
       _isHistoryLoading = true;
+      _isHistoryDrawerOpen = false;
     });
 
     try {
@@ -582,9 +590,9 @@ class _FloatingChatbotState extends State<FloatingChatbot>
   // HISTORY SIDEBAR
   // ============================================================
 
-  Widget _buildHistorySidebar() {
+  Widget _buildHistorySidebar({double width = 230}) {
     return Container(
-      width: 230,
+      width: width,
       color: _sidebarColor,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -766,7 +774,9 @@ class _FloatingChatbotState extends State<FloatingChatbot>
     final availableHeight =
         mediaQuery.size.height - mediaQuery.viewInsets.bottom;
 
-    final isWide = mediaQuery.size.width >= 650;
+    // The dialog leaves 16 px on each side of the screen.
+    final chatWidth = mediaQuery.size.width - 32;
+    final isWide = chatWidth >= _inlineSidebarMinWidth;
     final showSidebar = isWide && _isSidebarVisible;
 
     return Dialog(
@@ -814,21 +824,13 @@ class _FloatingChatbotState extends State<FloatingChatbot>
                       IconButton(
                         tooltip: 'Chat history',
                         onPressed: () {
-                          if (isWide) {
-                            setState(() {
+                          setState(() {
+                            if (isWide) {
                               _isSidebarVisible = !_isSidebarVisible;
-                            });
-                          } else {
-                            showModalBottomSheet(
-                              context: context,
-                              isScrollControlled: true,
-                              backgroundColor: _sidebarColor,
-                              builder: (_) => SizedBox(
-                                height: availableHeight * 0.65,
-                                child: _buildHistorySidebar(),
-                              ),
-                            );
-                          }
+                            } else {
+                              _isHistoryDrawerOpen = !_isHistoryDrawerOpen;
+                            }
+                          });
                         },
                         icon: const Icon(
                           Icons.view_sidebar_rounded,
@@ -920,202 +922,242 @@ class _FloatingChatbotState extends State<FloatingChatbot>
                 // CHAT BODY AND SIDEBAR
                 // ==================================================
                 Expanded(
-                  child: Row(
+                  child: Stack(
                     children: [
-                      if (showSidebar) _buildHistorySidebar(),
+                      Row(
+                        children: [
+                          if (showSidebar) _buildHistorySidebar(),
 
-                      Expanded(
-                        child: Column(
-                          children: [
-                            // MESSAGES
-                            Expanded(
-                              child: _isHistoryLoading && _messages.isEmpty
-                                  ? const Center(
-                                      child: CircularProgressIndicator(
-                                        color: primaryGreen,
-                                      ),
-                                    )
-                                  : ListView.builder(
-                                      controller: _scrollController,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 20,
-                                      ),
-                                      itemCount: _messages.length,
-                                      itemBuilder: (context, index) {
-                                        final msg = _messages[index];
-                                        final isUser = msg['role'] == 'user';
+                          Expanded(
+                            child: Column(
+                              children: [
+                                // MESSAGES
+                                Expanded(
+                                  child: _isHistoryLoading && _messages.isEmpty
+                                      ? const Center(
+                                          child: CircularProgressIndicator(
+                                            color: primaryGreen,
+                                          ),
+                                        )
+                                      : ListView.builder(
+                                          controller: _scrollController,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 20,
+                                          ),
+                                          itemCount: _messages.length,
+                                          itemBuilder: (context, index) {
+                                            final msg = _messages[index];
+                                            final isUser =
+                                                msg['role'] == 'user';
 
-                                        return Align(
-                                          alignment: isUser
-                                              ? Alignment.centerRight
-                                              : Alignment.centerLeft,
-                                          child: Container(
-                                            margin: const EdgeInsets.only(
-                                              bottom: 16,
-                                            ),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 16,
-                                              vertical: 14,
-                                            ),
-                                            constraints: BoxConstraints(
-                                              maxWidth:
-                                                  MediaQuery.of(
-                                                    context,
-                                                  ).size.width *
-                                                  0.65,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              gradient: isUser
-                                                  ? const LinearGradient(
-                                                      colors: [
-                                                        lightGreen,
-                                                        primaryGreen,
-                                                      ],
-                                                    )
-                                                  : null,
-                                              color: isUser
-                                                  ? null
-                                                  : _messageColor,
-                                              borderRadius: BorderRadius.only(
-                                                topLeft: const Radius.circular(
-                                                  20,
+                                            return Align(
+                                              alignment: isUser
+                                                  ? Alignment.centerRight
+                                                  : Alignment.centerLeft,
+                                              child: Container(
+                                                margin: const EdgeInsets.only(
+                                                  bottom: 16,
                                                 ),
-                                                topRight: const Radius.circular(
-                                                  20,
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 16,
+                                                      vertical: 14,
+                                                    ),
+                                                constraints: BoxConstraints(
+                                                  maxWidth:
+                                                      MediaQuery.of(
+                                                        context,
+                                                      ).size.width *
+                                                      0.65,
                                                 ),
-                                                bottomLeft: isUser
-                                                    ? const Radius.circular(20)
-                                                    : const Radius.circular(4),
-                                                bottomRight: isUser
-                                                    ? const Radius.circular(4)
-                                                    : const Radius.circular(20),
-                                              ),
-                                              boxShadow: [
-                                                if (!isUser)
-                                                  BoxShadow(
-                                                    color: Colors.black
-                                                        .withOpacity(
-                                                          _isDarkMode
-                                                              ? 0.15
-                                                              : 0.05,
+                                                decoration: BoxDecoration(
+                                                  gradient: isUser
+                                                      ? const LinearGradient(
+                                                          colors: [
+                                                            lightGreen,
+                                                            primaryGreen,
+                                                          ],
+                                                        )
+                                                      : null,
+                                                  color: isUser
+                                                      ? null
+                                                      : _messageColor,
+                                                  borderRadius: BorderRadius.only(
+                                                    topLeft:
+                                                        const Radius.circular(
+                                                          20,
                                                         ),
-                                                    blurRadius: 10,
-                                                    offset: const Offset(0, 4),
+                                                    topRight:
+                                                        const Radius.circular(
+                                                          20,
+                                                        ),
+                                                    bottomLeft: isUser
+                                                        ? const Radius.circular(
+                                                            20,
+                                                          )
+                                                        : const Radius.circular(
+                                                            4,
+                                                          ),
+                                                    bottomRight: isUser
+                                                        ? const Radius.circular(
+                                                            4,
+                                                          )
+                                                        : const Radius.circular(
+                                                            20,
+                                                          ),
                                                   ),
-                                              ],
-                                            ),
-                                            child: _buildMessageContent(
-                                              msg['content']!,
-                                              isUser,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                            ),
-
-                            // TYPING INDICATOR
-                            if (_isLoading)
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const SizedBox(
-                                      width: 12,
-                                      height: 12,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: primaryGreen,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      'Assistant is typing...',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 11,
-                                        color: _secondaryTextColor,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                            // ==================================================
-                            // MESSAGE INPUT
-                            // ==================================================
-                            Container(
-                              padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
-                              color: _backgroundColor,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: _inputColor,
-                                        borderRadius: BorderRadius.circular(30),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withOpacity(
-                                              _isDarkMode ? 0.15 : 0.05,
-                                            ),
-                                            blurRadius: 10,
-                                            offset: const Offset(0, 4),
-                                          ),
-                                        ],
-                                      ),
-                                      child: TextField(
-                                        controller: _messageController,
-                                        enabled: !_isLoading,
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 13,
-                                          color: _textColor,
-                                        ),
-                                        decoration: InputDecoration(
-                                          hintText: 'Ask me anything...',
-                                          hintStyle: GoogleFonts.poppins(
-                                            color: _secondaryTextColor,
-                                            fontSize: 13,
-                                          ),
-                                          border: InputBorder.none,
-                                          contentPadding:
-                                              const EdgeInsets.symmetric(
-                                                horizontal: 20,
-                                                vertical: 14,
+                                                  boxShadow: [
+                                                    if (!isUser)
+                                                      BoxShadow(
+                                                        color: Colors.black
+                                                            .withOpacity(
+                                                              _isDarkMode
+                                                                  ? 0.15
+                                                                  : 0.05,
+                                                            ),
+                                                        blurRadius: 10,
+                                                        offset: const Offset(
+                                                          0,
+                                                          4,
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                                child: _buildMessageContent(
+                                                  msg['content']!,
+                                                  isUser,
+                                                ),
                                               ),
+                                            );
+                                          },
                                         ),
-                                        onSubmitted: (_) => _sendMessage(),
-                                      ),
+                                ),
+
+                                // TYPING INDICATOR
+                                if (_isLoading)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        const SizedBox(
+                                          width: 12,
+                                          height: 12,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: primaryGreen,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Assistant is typing...',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 11,
+                                            color: _secondaryTextColor,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
 
-                                  const SizedBox(width: 10),
-
-                                  Container(
-                                    decoration: const BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      gradient: LinearGradient(
-                                        colors: [lightGreen, primaryGreen],
-                                      ),
-                                    ),
-                                    child: IconButton(
-                                      icon: const Icon(
-                                        Icons.send_rounded,
-                                        color: Colors.white,
-                                        size: 20,
-                                      ),
-                                      onPressed: _isLoading
-                                          ? null
-                                          : _sendMessage,
-                                    ),
+                                // ==================================================
+                                // MESSAGE INPUT
+                                // ==================================================
+                                Container(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    8,
+                                    14,
+                                    14,
                                   ),
-                                ],
-                              ),
+                                  color: _backgroundColor,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            color: _inputColor,
+                                            borderRadius: BorderRadius.circular(
+                                              30,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: Colors.black.withOpacity(
+                                                  _isDarkMode ? 0.15 : 0.05,
+                                                ),
+                                                blurRadius: 10,
+                                                offset: const Offset(0, 4),
+                                              ),
+                                            ],
+                                          ),
+                                          child: TextField(
+                                            controller: _messageController,
+                                            enabled: !_isLoading,
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 13,
+                                              color: _textColor,
+                                            ),
+                                            cursorColor: _isDarkMode
+                                                ? const Color(0xFF81C784)
+                                                : primaryGreen,
+                                            decoration: InputDecoration(
+                                              // The app theme fills inputs with
+                                              // light grey, which hid the light
+                                              // dark-mode text. Use the bubble's
+                                              // own colour instead.
+                                              filled: true,
+                                              fillColor: _inputColor,
+                                              hintText: 'Ask me anything...',
+                                              hintStyle: GoogleFonts.poppins(
+                                                color: _secondaryTextColor,
+                                                fontSize: 13,
+                                              ),
+                                              border: InputBorder.none,
+                                              enabledBorder: InputBorder.none,
+                                              focusedBorder: InputBorder.none,
+                                              disabledBorder: InputBorder.none,
+                                              contentPadding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 20,
+                                                    vertical: 14,
+                                                  ),
+                                            ),
+                                            onSubmitted: (_) => _sendMessage(),
+                                          ),
+                                        ),
+                                      ),
+
+                                      const SizedBox(width: 10),
+
+                                      Container(
+                                        decoration: const BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          gradient: LinearGradient(
+                                            colors: [lightGreen, primaryGreen],
+                                          ),
+                                        ),
+                                        child: IconButton(
+                                          icon: const Icon(
+                                            Icons.send_rounded,
+                                            color: Colors.white,
+                                            size: 20,
+                                          ),
+                                          onPressed: _isLoading
+                                              ? null
+                                              : _sendMessage,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
+                      if (!isWide) ..._buildHistoryDrawer(),
                     ],
                   ),
                 ),
@@ -1125,5 +1167,44 @@ class _FloatingChatbotState extends State<FloatingChatbot>
         ),
       ),
     );
+  }
+
+  // ============================================================
+  // HISTORY DRAWER (narrow screens)
+  // ============================================================
+  // Slides in from the left edge of the chat window, like a side menu,
+  // instead of opening as a sheet in the middle of the screen.
+
+  List<Widget> _buildHistoryDrawer() {
+    const drawerWidth = 260.0;
+    const duration = Duration(milliseconds: 250);
+
+    return [
+      // Dim the chat behind the open drawer; tapping it closes the drawer.
+      IgnorePointer(
+        ignoring: !_isHistoryDrawerOpen,
+        child: AnimatedOpacity(
+          opacity: _isHistoryDrawerOpen ? 1 : 0,
+          duration: duration,
+          child: GestureDetector(
+            onTap: () => setState(() => _isHistoryDrawerOpen = false),
+            child: Container(color: Colors.black.withValues(alpha: 0.35)),
+          ),
+        ),
+      ),
+      AnimatedPositioned(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        top: 0,
+        bottom: 0,
+        left: _isHistoryDrawerOpen ? 0 : -(drawerWidth + 20),
+        width: drawerWidth,
+        child: Material(
+          elevation: 12,
+          color: _sidebarColor,
+          child: _buildHistorySidebar(width: drawerWidth),
+        ),
+      ),
+    ];
   }
 }

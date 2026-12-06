@@ -10,6 +10,11 @@ import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
 import '../../models/document_type.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_alerts.dart';
+import '../../widgets/qr_viewer.dart';
+
+/// How the payment window was closed.
+enum _PaymentOutcome { cancelled, payLater, paid }
 
 class DocumentRequestScreen extends StatefulWidget {
   const DocumentRequestScreen({super.key});
@@ -174,54 +179,69 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
       updatedAt: DateTime.now(),
     );
 
-    try {
-      setState(() => _isLoading = true);
+    // Nothing is saved yet. The request is created only when the student
+    // taps Pay Later or submits a receipt; closing the payment window (X)
+    // leaves no request behind and returns to this form.
+    final outcome = await _showPaymentDialog(request: request);
 
-      final savedRequest = await _repository.createRequest(request);
+    if (!mounted) return;
 
-      if (!mounted) return;
-
-      setState(() => _isLoading = false);
-
-      final paymentSubmitted = await _showPaymentDialog(request: savedRequest);
-
-      if (!mounted) return;
-
-      if (paymentSubmitted == true) {
-        _showMessage(
-          'Payment receipt submitted! Waiting for registrar verification.',
+    switch (outcome) {
+      case _PaymentOutcome.paid:
+        await showAppAlert(
+          context,
+          title: 'Request submitted',
+          message:
+              'Your payment receipt was submitted. The Registrar will '
+              'verify it.',
+          kind: AlertKind.success,
         );
-      } else {
-        _showMessage('Your request was saved. You can submit payment later.');
-      }
-
-      context.go(AppRoutes.requestStatus);
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() => _isLoading = false);
-
-      // The database refuses documents that are not for this student's
-      // category (current student vs alumni) with a readable message.
-      final message = e is PostgrestException
-          ? e.message
-          : 'Error saving request: $e';
-
-      _showMessage(message, isError: true);
+      case _PaymentOutcome.payLater:
+        await showAppAlert(
+          context,
+          title: 'Request saved',
+          message:
+              'Your request is saved as Pending. You can pay later from '
+              'My Requests.',
+          kind: AlertKind.success,
+        );
+      case _PaymentOutcome.cancelled || null:
+        showQuickToast(context, 'Request not submitted.');
+        return;
     }
+
+    if (mounted) context.go(AppRoutes.requestStatus);
+  }
+
+  String _saveErrorText(Object e) {
+    // The database refuses documents that are not for this student's
+    // category (current student vs alumni) with a readable message.
+    return e is PostgrestException
+        ? e.message
+        : 'Could not save your request. Please try again.';
   }
 
   // ============================================================
   // PAYMENT DIALOG
   // ============================================================
 
-  Future<bool?> _showPaymentDialog({required DocumentRequest request}) async {
+  Future<_PaymentOutcome?> _showPaymentDialog({
+    required DocumentRequest request,
+  }) async {
     String selectedMethod = 'GCash';
     XFile? receiptFile;
     String paymentReference = '';
     bool uploading = false;
+    String? errorText;
 
-    return showDialog<bool>(
+    // Set once the request is in the database (Pay Later or Submit).
+    DocumentRequest? saved;
+
+    Future<DocumentRequest> ensureSaved() async {
+      return saved ??= await _repository.createRequest(request);
+    }
+
+    return showDialog<_PaymentOutcome>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
@@ -285,9 +305,17 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                             ),
                           ),
                           IconButton(
+                            tooltip: 'Close',
+                            // Closing does not save the request, unless it
+                            // was already saved by a failed receipt upload.
                             onPressed: uploading
                                 ? null
-                                : () => Navigator.pop(dialogContext, false),
+                                : () => Navigator.pop(
+                                    dialogContext,
+                                    saved == null
+                                        ? _PaymentOutcome.cancelled
+                                        : _PaymentOutcome.payLater,
+                                  ),
                             icon: const Icon(Icons.close_rounded),
                           ),
                         ],
@@ -325,7 +353,7 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              request.requestNumber,
+                              '${request.documentName} × ${request.quantity}',
                               style: GoogleFonts.poppins(
                                 color: Colors.white70,
                                 fontSize: 11,
@@ -404,42 +432,11 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                         ),
                         child: Column(
                           children: [
-                            Container(
-                              width: 210,
-                              height: 210,
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.grey.shade200),
-                              ),
-                              child: Image.asset(
-                                selectedMethod == 'GCash'
-                                    ? 'assets/payment/gcash_qr.png'
-                                    : 'assets/payment/maya_qr.png',
-                                fit: BoxFit.contain,
-                                errorBuilder: (context, error, stackTrace) {
-                                  return Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.qr_code_2_rounded,
-                                        size: 65,
-                                        color: Colors.grey.shade400,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        'School QR not configured',
-                                        textAlign: TextAlign.center,
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 11,
-                                          color: Colors.grey.shade600,
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
+                            TappableQr(
+                              assetPath: selectedMethod == 'GCash'
+                                  ? 'assets/payment/gcash_qr.png'
+                                  : 'assets/payment/maya_qr.png',
+                              title: '$selectedMethod School QR Code',
                             ),
 
                             const SizedBox(height: 12),
@@ -597,6 +594,26 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                         ),
                       ],
 
+                      if (errorText != null) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.red.shade50,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.red.shade200),
+                          ),
+                          child: Text(
+                            errorText!,
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              color: Colors.red.shade800,
+                            ),
+                          ),
+                        ),
+                      ],
+
                       const SizedBox(height: 20),
 
                       SizedBox(
@@ -610,9 +627,13 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
                                     uploading = true;
                                   });
 
+                                  setDialogState(() => errorText = null);
+
                                   try {
+                                    final savedRequest = await ensureSaved();
+
                                     await _repository.uploadAndSubmitPayment(
-                                      requestId: request.id,
+                                      requestId: savedRequest.id,
                                       paymentMethod: selectedMethod,
                                       receiptFile: receiptFile!,
                                       paymentReference:
@@ -623,24 +644,22 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                                     if (!dialogContext.mounted) return;
 
-                                    Navigator.pop(dialogContext, true);
+                                    Navigator.pop(
+                                      dialogContext,
+                                      _PaymentOutcome.paid,
+                                    );
                                   } catch (e) {
                                     if (!dialogContext.mounted) return;
 
                                     setDialogState(() {
                                       uploading = false;
+                                      errorText = saved == null
+                                          ? _saveErrorText(e)
+                                          : 'Your request was saved, but the '
+                                                'receipt could not be '
+                                                'uploaded. Try again, or tap '
+                                                'Pay Later.';
                                     });
-
-                                    ScaffoldMessenger.of(
-                                      dialogContext,
-                                    ).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          'Receipt upload failed: $e',
-                                        ),
-                                        backgroundColor: Colors.red,
-                                      ),
-                                    );
                                   }
                                 },
                           style: ElevatedButton.styleFrom(
@@ -687,10 +706,33 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                       Center(
                         child: TextButton(
+                          // Pay Later is the only way to save the request
+                          // without a receipt.
                           onPressed: uploading
                               ? null
-                              : () {
-                                  Navigator.pop(dialogContext, false);
+                              : () async {
+                                  setDialogState(() {
+                                    uploading = true;
+                                    errorText = null;
+                                  });
+
+                                  try {
+                                    await ensureSaved();
+
+                                    if (!dialogContext.mounted) return;
+
+                                    Navigator.pop(
+                                      dialogContext,
+                                      _PaymentOutcome.payLater,
+                                    );
+                                  } catch (e) {
+                                    if (!dialogContext.mounted) return;
+
+                                    setDialogState(() {
+                                      uploading = false;
+                                      errorText = _saveErrorText(e);
+                                    });
+                                  }
                                 },
                           child: Text(
                             'Pay Later',
@@ -762,13 +804,7 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
   // ============================================================
 
   void _showMessage(String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins(fontSize: 12)),
-        backgroundColor: isError ? Colors.red : _brandGreen,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    showQuickToast(context, message, isError: isError);
   }
 
   // ============================================================

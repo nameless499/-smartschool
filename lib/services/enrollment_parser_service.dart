@@ -233,6 +233,29 @@ class EnrollmentParserService {
     firstName = cleanValue(firstName);
     middleName = cleanValue(middleName);
 
+    // A blank Middle Name box makes the helpers take the neighbouring
+    // line, which holds the other names. Such a value is not a middle name.
+    final nameLabelsShareLine = lines.any(
+      (line) =>
+          RegExp(r'Middle\s*Name', caseSensitive: false).hasMatch(line) &&
+          RegExp(
+            r'Given\s*Name|First\s*Name|Family\s*Name|Last\s*Name',
+            caseSensitive: false,
+          ).hasMatch(line),
+    );
+
+    final middleLower = middleName.toLowerCase();
+    if (middleName.isNotEmpty &&
+        (nameLabelsShareLine ||
+            middleLower == firstName.toLowerCase() ||
+            middleLower == lastName.toLowerCase() ||
+            middleLower.contains(firstName.toLowerCase()) &&
+                firstName.isNotEmpty ||
+            middleLower.contains(lastName.toLowerCase()) &&
+                lastName.isNotEmpty)) {
+      middleName = '';
+    }
+
     final fullName = [
       firstName,
       middleName,

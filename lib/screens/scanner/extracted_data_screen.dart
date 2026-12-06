@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/enrollment_parser_service.dart';
 import '../../models/parsed_student_data.dart';
+import '../../widgets/app_alerts.dart';
 import '../../widgets/app_drawer.dart';
 import '../../routes/app_routes.dart';
 
@@ -28,7 +29,11 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
 
   bool _isLoading = true;
   bool _isSaving = false;
-  String? _saveError;
+
+  // Collapsible sections: only the ones with something to fix start open.
+  final Set<String> _openSections = {};
+  bool _showOnlyToCheck = false;
+  bool _showAiDetails = false;
 
   bool _aiExtractionUsed = false;
   Map<String, String> _aiFields = {};
@@ -136,10 +141,109 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
     'senior_high_year': 'senior_high_graduation_year',
   };
 
+  // Fields that must be filled before saving. They are marked with * and
+  // show "Required" under the box while empty.
+  static const Set<String> _requiredFields = {
+    'student_id',
+    'first_name',
+    'last_name',
+    'course',
+    'year_level',
+    'semester',
+    'school_year',
+    'email',
+  };
+
+  // The form, grouped. Full name is built from the name parts, so it is
+  // shown as a preview instead of a separate box to fill.
+  static const List<(String, IconData, List<String>)> _sections = [
+    (
+      'Student Information',
+      Icons.badge_outlined,
+      ['student_id', 'first_name', 'middle_name', 'last_name'],
+    ),
+    (
+      'Personal Information',
+      Icons.person_outline_rounded,
+      [
+        'email',
+        'contact_number',
+        'date_of_birth',
+        'sex',
+        'civil_status',
+        'religion',
+        'place_of_birth',
+        'spouse_name',
+      ],
+    ),
+    (
+      'Enrollment Information',
+      Icons.school_outlined,
+      ['date_enrolled', 'course', 'year_level', 'semester', 'school_year'],
+    ),
+    (
+      'Financing Information',
+      Icons.account_balance_wallet_outlined,
+      ['financier_name', 'financier_contact'],
+    ),
+    (
+      'Father and Mother',
+      Icons.family_restroom_rounded,
+      ['father_name', 'father_occupation', 'mother_name', 'mother_occupation'],
+    ),
+    (
+      'Parents’ Permanent Address',
+      Icons.home_outlined,
+      [
+        'parents_street',
+        'parents_purok',
+        'parents_barangay',
+        'parents_town',
+        'parents_province',
+        'parents_contact_number',
+      ],
+    ),
+    (
+      'Emergency Contact',
+      Icons.contact_emergency_outlined,
+      [
+        'emergency_contact_name',
+        'emergency_relationship',
+        'emergency_street',
+        'emergency_purok',
+        'emergency_barangay',
+        'emergency_town',
+        'emergency_province',
+        'emergency_contact_number',
+      ],
+    ),
+    (
+      'Educational Background',
+      Icons.history_edu_outlined,
+      [
+        'elementary_school',
+        'elementary_address',
+        'elementary_year',
+        'junior_high_school',
+        'junior_high_address',
+        'junior_high_year',
+        'senior_high_school',
+        'senior_high_address',
+        'senior_high_year',
+      ],
+    ),
+    (
+      'Last School Attended',
+      Icons.account_balance_outlined,
+      ['last_school_attended', 'last_school_address', 'last_school_year'],
+    ),
+  ];
+
   @override
   void initState() {
     super.initState();
     _initializeData();
+    _openSectionsThatNeedChecking();
     WidgetsBinding.instance.addPostFrameCallback((_) => _classifyEnrollee());
   }
 
@@ -346,16 +450,88 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
       'last_school_year': _controller(_parsedData.lastSchoolYear),
     };
 
-    // Apply Gemini values to the matching controllers.
+    // Apply Gemini values to the matching controllers. When Gemini ran, its
+    // answer wins even when it is empty: a blank on the form stays blank
+    // instead of keeping text the OCR parser took from a nearby line.
     for (final key in _controllers.keys) {
       final aiKey = _fieldAliases[key] ?? key;
 
-      if (_aiFields.containsKey(aiKey)) {
+      if (_aiExtractionUsed || _aiFields.containsKey(aiKey)) {
         _controllers[key]!.text = _aiFields[aiKey] ?? '';
       }
     }
 
+    _clearSuspiciousMiddleName();
+    _syncFullName();
+
     _isLoading = false;
+  }
+
+  // A middle name that repeats the first or last name, or is a form label,
+  // was picked up from the wrong box. Clear it and ask the registrar.
+  void _clearSuspiciousMiddleName() {
+    final middle = _value('middle_name').toLowerCase();
+    if (middle.isEmpty) return;
+
+    final first = _value('first_name').toLowerCase();
+    final last = _value('last_name').toLowerCase();
+
+    final looksWrong =
+        middle == first ||
+        middle == last ||
+        middle == '$first $last' ||
+        middle.contains('name') ||
+        RegExp(r'^(n/?a|none|-+)$').hasMatch(middle);
+
+    if (looksWrong) {
+      _c('middle_name').clear();
+      _aiUncertainFields.add('middle_name');
+    }
+  }
+
+  // Full name = Given + Middle + Family, always in step with the parts.
+  void _syncFullName() {
+    _c('full_name').text = [
+      _value('first_name'),
+      _value('middle_name'),
+      _value('last_name'),
+    ].where((part) => part.isNotEmpty).join(' ');
+  }
+
+  // ============================================================
+  // FIELD CHECKS
+  // ============================================================
+
+  String? _fieldError(String key) {
+    final value = _value(key);
+
+    if (value.isEmpty) {
+      return _requiredFields.contains(key) ? 'Required' : null;
+    }
+
+    if (key == 'student_id' && !RegExp(r'^\d{2}-\d{4}$').hasMatch(value)) {
+      return 'Use the Medina format YY-NNNN, e.g. 26-0199';
+    }
+
+    if (key == 'email' && !_isValidEmail(value)) {
+      return 'Enter a valid email address';
+    }
+
+    return null;
+  }
+
+  bool _needsCheck(String key) =>
+      _fieldError(key) != null || _aiUncertainFields.contains(key);
+
+  int _sectionCheckCount(List<String> fields) =>
+      fields.where(_needsCheck).length;
+
+  void _openSectionsThatNeedChecking() {
+    for (final (title, _, fields) in _sections) {
+      if (_sectionCheckCount(fields) > 0) _openSections.add(title);
+    }
+
+    if (_openSections.isEmpty) _openSections.add(_sections.first.$1);
   }
 
   TextEditingController _controller(String value) {
@@ -385,30 +561,6 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
     }
 
     super.dispose();
-  }
-
-  // ============================================================
-  // GENERATED EMAIL PREVIEW
-  // ============================================================
-
-  String get _generatedEmailPreview {
-    final firstName = _value(
-      'first_name',
-    ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-
-    final lastName = _value(
-      'last_name',
-    ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-
-    final studentId = _value(
-      'student_id',
-    ).toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
-
-    if (firstName.isEmpty || lastName.isEmpty || studentId.isEmpty) {
-      return 'Complete first name, last name, and student ID';
-    }
-
-    return '$firstName.$lastName$studentId@gmail.com';
   }
 
   // ============================================================
@@ -499,40 +651,29 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
   // VALIDATION
   // ============================================================
 
+  // Checks every field at once. Problems are shown under each field, not
+  // one at a time at the bottom of the screen.
   bool _validateRequiredFields() {
-    final studentId = _value('student_id');
+    final problems = _fieldLabels.keys.where((k) => _fieldError(k) != null);
 
-    if (!RegExp(r'^\d{2}-\d{4}$').hasMatch(studentId)) {
-      _saveError =
-          'Invalid Student ID. Use Medina format: YY-NNNN '
-          '(example: 26-0199).';
-      return false;
-    }
+    if (problems.isEmpty) return true;
 
-    const requiredFields = [
-      'full_name',
-      'first_name',
-      'last_name',
-      'course',
-      'year_level',
-      'semester',
-      'school_year',
-      'email',
-    ];
-
-    for (final key in requiredFields) {
-      if (_value(key).isEmpty) {
-        _saveError = '${_fieldLabels[key]} is required.';
-        return false;
+    setState(() {
+      _showOnlyToCheck = false;
+      for (final (title, _, fields) in _sections) {
+        if (fields.any(problems.contains)) _openSections.add(title);
       }
-    }
+    });
 
-    if (!_isValidEmail(_value('email'))) {
-      _saveError = 'Please enter a valid personal email address.';
-      return false;
-    }
+    final count = problems.length;
+    showQuickToast(
+      context,
+      '$count field${count == 1 ? '' : 's'} still need'
+      '${count == 1 ? 's' : ''} attention. They are marked in red.',
+      isError: true,
+    );
 
-    return true;
+    return false;
   }
 
   // ============================================================
@@ -579,17 +720,13 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
   // ============================================================
 
   Future<void> _confirmAndSave() async {
+    FocusScope.of(context).unfocus();
+    _syncFullName();
     _updateData();
 
-    if (!_validateRequiredFields()) {
-      setState(() {});
-      return;
-    }
+    if (!_validateRequiredFields()) return;
 
-    setState(() {
-      _saveError = null;
-      _isSaving = true;
-    });
+    setState(() => _isSaving = true);
 
     try {
       final confirmed = await showDialog<bool>(
@@ -618,13 +755,16 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Review all information before saving.',
+                    'Check the details before saving. Blank fields are not '
+                    'listed.',
                     style: TextStyle(fontSize: 12.5),
                   ),
                   const SizedBox(height: 12),
-                  ..._fieldLabels.entries.map(
-                    (entry) => _confirmRow(entry.value, _value(entry.key)),
-                  ),
+                  ..._fieldLabels.entries
+                      .where((entry) => _value(entry.key).isNotEmpty)
+                      .map(
+                        (entry) => _confirmRow(entry.value, _value(entry.key)),
+                      ),
                   _confirmRow(
                     'Enrollee Type',
                     _enrolleeType.isEmpty
@@ -633,29 +773,11 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
                   ),
                   _confirmRow('Academic Standing', _academicStanding),
                   const Divider(height: 22),
-                  const Text(
-                    'Generated Student Email',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.black54,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  SelectableText(
-                    _generatedEmailPreview,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: _brandGreen,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'This is an email-address preview. Actual mailbox '
-                    'creation and email notification require a configured '
-                    'email service.',
-                    style: TextStyle(fontSize: 11.5, color: Colors.black54),
+                  Text(
+                    'The student signs up in the app with '
+                    '${_value('email')}. The verification code is sent '
+                    'to this email.',
+                    style: const TextStyle(fontSize: 11.5),
                   ),
                 ],
               ),
@@ -735,17 +857,9 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
         );
       }
 
-      final generatedEmail = result['generated_email']?.toString() ?? '';
       final profileLinked = result['profile_linked'] == true;
       final savedEnrolleeType = result['enrollee_type']?.toString() ?? '';
       final savedStanding = result['academic_standing']?.toString() ?? '';
-
-      if (generatedEmail.isEmpty) {
-        throw Exception(
-          'Student data was saved, but no generated email was returned. '
-          'Check the student record before retrying.',
-        );
-      }
 
       if (!mounted) return;
 
@@ -767,13 +881,8 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Generated student email:',
-                style: TextStyle(fontSize: 12.5),
-              ),
-              const SizedBox(height: 8),
-              SelectableText(
-                generatedEmail,
+              Text(
+                '${_parsedData.fullName} (${_parsedData.studentId})',
                 style: const TextStyle(
                   color: _brandGreen,
                   fontWeight: FontWeight.bold,
@@ -796,21 +905,16 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Personal email: ${_parsedData.email}',
+                'Sign-up email: ${_parsedData.email}',
                 style: const TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 8),
               Text(
                 profileLinked
                     ? 'An existing student account was linked.'
-                    : 'No existing student account was linked.',
+                    : 'The student can now sign up in the app using this '
+                          'email.',
                 style: const TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Email notification and actual mailbox creation '
-                'have not been connected yet.',
-                style: TextStyle(fontSize: 11.5, color: Colors.black54),
               ),
             ],
           ),
@@ -828,10 +932,18 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
 
       context.go(AppRoutes.registrarDashboard);
     } catch (e) {
+      // Saving failed: this matters, so it is a pop-up.
       if (mounted) {
-        setState(() {
-          _saveError = 'Error saving student data: $e';
-        });
+        final message = e is PostgrestException
+            ? e.message
+            : e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+
+        await showAppAlert(
+          context,
+          title: 'Student record not saved',
+          message: message,
+          kind: AlertKind.error,
+        );
       }
     } finally {
       if (mounted) {
@@ -927,124 +1039,38 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
                 const SizedBox(height: 12),
               ],
 
+              _buildFilterBar(),
+              const SizedBox(height: 8),
+
               Expanded(
-                child:
-                    SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child:
-                          Column(
-                            children:
-                                [
-                                  _buildSection(
-                                    'Student Information',
-                                    Icons.badge_outlined,
-                                    [
-                                      'student_id',
-                                      'first_name',
-                                      'middle_name',
-                                      'last_name',
-                                      'full_name',
-                                    ],
-                                  ),
-                                  _buildSection(
-                                    'Personal Information',
-                                    Icons.person_outline_rounded,
-                                    [
-                                      'date_of_birth',
-                                      'sex',
-                                      'civil_status',
-                                      'religion',
-                                      'place_of_birth',
-                                      'contact_number',
-                                      'email',
-                                      'spouse_name',
-                                    ],
-                                  ),
-                                  _buildGeneratedEmailCard(),
-                                  _buildSection(
-                                    'Enrollment Information',
-                                    Icons.school_outlined,
-                                    [
-                                      'date_enrolled',
-                                      'course',
-                                      'year_level',
-                                      'semester',
-                                      'school_year',
-                                    ],
-                                  ),
-                                  _buildClassificationCard(),
-                                  _buildSection(
-                                    'Financing Information',
-                                    Icons.account_balance_wallet_outlined,
-                                    ['financier_name', 'financier_contact'],
-                                  ),
-                                  _buildSection(
-                                    'Father and Mother Information',
-                                    Icons.family_restroom_rounded,
-                                    [
-                                      'father_name',
-                                      'father_occupation',
-                                      'mother_name',
-                                      'mother_occupation',
-                                    ],
-                                  ),
-                                  _buildSection(
-                                    'Parents’ Permanent Address',
-                                    Icons.home_outlined,
-                                    [
-                                      'parents_street',
-                                      'parents_purok',
-                                      'parents_barangay',
-                                      'parents_town',
-                                      'parents_province',
-                                      'parents_contact_number',
-                                    ],
-                                  ),
-                                  _buildSection(
-                                    'Emergency Contact Information',
-                                    Icons.contact_emergency_outlined,
-                                    [
-                                      'emergency_contact_name',
-                                      'emergency_relationship',
-                                      'emergency_street',
-                                      'emergency_purok',
-                                      'emergency_barangay',
-                                      'emergency_town',
-                                      'emergency_province',
-                                      'emergency_contact_number',
-                                    ],
-                                  ),
-                                  _buildSection(
-                                    'Educational Background',
-                                    Icons.history_edu_outlined,
-                                    [
-                                      'elementary_school',
-                                      'elementary_address',
-                                      'elementary_year',
-                                      'junior_high_school',
-                                      'junior_high_address',
-                                      'junior_high_year',
-                                      'senior_high_school',
-                                      'senior_high_address',
-                                      'senior_high_year',
-                                    ],
-                                  ),
-                                  _buildSection(
-                                    'Last School Attended',
-                                    Icons.account_balance_outlined,
-                                    [
-                                      'last_school_attended',
-                                      'last_school_address',
-                                      'last_school_year',
-                                    ],
-                                  ),
-                                ],
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Column(
+                    children: [
+                      for (final (title, icon, fields) in _sections) ...[
+                        _buildSection(title, icon, fields),
+                        // The enrollee type card belongs with enrollment.
+                        if (title == 'Enrollment Information' &&
+                            !_showOnlyToCheck)
+                          _buildClassificationCard(),
+                      ],
+                      if (_showOnlyToCheck &&
+                          _sections.every(
+                            (section) => _sectionCheckCount(section.$3) == 0,
+                          ))
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text(
+                            'Nothing left to check. Tap Confirm & Save.',
+                            textAlign: TextAlign.center,
                           ),
-                    ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
 
-              _buildErrorBanner(colors),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               _buildActions(colors),
             ],
           ),
@@ -1057,93 +1083,124 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
   // GEMINI AI REVIEW BANNER
   // ============================================================
 
+  // One short line; the AI notes are behind "Details".
   Widget _buildAiReviewBanner() {
-    final hasUncertainFields = _aiUncertainFields.isNotEmpty;
+    final flagged = _aiUncertainFields.length;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
       decoration: BoxDecoration(
         color: const Color(0xFFFFF3E0),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFFFCC80)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.auto_awesome_rounded,
                 color: Color(0xFFE65100),
-                size: 20,
+                size: 18,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Gemini AI Extraction',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: Color(0xFFE65100),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            hasUncertainFields
-                ? '${_aiUncertainFields.length} field(s) need additional checking.'
-                : 'AI extraction completed. Please review every field.',
-            style: const TextStyle(fontSize: 12, color: Color(0xFF795548)),
-          ),
-          if (_aiUncertainFields.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Fields flagged by Gemini:',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _aiUncertainFields
-                  .map((key) => _fieldLabels[key] ?? key)
-                  .join(', '),
-              style: const TextStyle(fontSize: 11.5, color: Color(0xFF795548)),
-            ),
-          ],
-          if (_aiNotes.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'AI Notes:',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5),
-            ),
-            const SizedBox(height: 4),
-            ..._aiNotes.map(
-              (note) => Padding(
-                padding: const EdgeInsets.only(bottom: 3),
-                child: Text(
-                  '• $note',
+                  flagged == 0
+                      ? 'Filled by Gemini AI. Please check before saving.'
+                      : 'Filled by Gemini AI. $flagged field'
+                            '${flagged == 1 ? ' is' : 's are'} marked "Check".',
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: Color(0xFF795548),
                   ),
                 ),
               ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          const Text(
-            'AI results are suggestions, not verified student records. '
-            'The registrar must check all information before saving.',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF795548),
-            ),
+              if (_aiNotes.isNotEmpty)
+                TextButton(
+                  onPressed: () =>
+                      setState(() => _showAiDetails = !_showAiDetails),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFE65100),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: Text(_showAiDetails ? 'Hide' : 'Details'),
+                ),
+            ],
           ),
+          if (_showAiDetails)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(26, 2, 8, 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final note in _aiNotes)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Text(
+                        '• $note',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF795548),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
+    );
+  }
+
+  // ============================================================
+  // FILTER BAR
+  // ============================================================
+
+  Widget _buildFilterBar() {
+    final toCheck = _fieldLabels.keys.where(_needsCheck).length;
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            toCheck == 0
+                ? 'All required fields are filled.'
+                : '$toCheck field${toCheck == 1 ? '' : 's'} to check',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: toCheck == 0 ? _brandGreen : const Color(0xFFC62828),
+            ),
+          ),
+        ),
+        FilterChip(
+          label: const Text('Only fields to check'),
+          labelStyle: const TextStyle(fontSize: 11.5),
+          selected: _showOnlyToCheck,
+          visualDensity: VisualDensity.compact,
+          onSelected: (value) => setState(() => _showOnlyToCheck = value),
+        ),
+        IconButton(
+          tooltip: 'Expand or collapse all',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => setState(() {
+            if (_openSections.length == _sections.length) {
+              _openSections.clear();
+            } else {
+              _openSections.addAll(_sections.map((section) => section.$1));
+            }
+          }),
+          icon: Icon(
+            _openSections.length == _sections.length
+                ? Icons.unfold_less_rounded
+                : Icons.unfold_more_rounded,
+          ),
+        ),
+      ],
     );
   }
 
@@ -1153,44 +1210,98 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
 
   Widget _buildSection(String title, IconData icon, List<String> fields) {
     final colors = Theme.of(context).colorScheme;
+    final toCheck = _sectionCheckCount(fields);
+
+    final visibleFields = _showOnlyToCheck
+        ? fields.where(_needsCheck).toList()
+        : fields;
+
+    if (visibleFields.isEmpty) return const SizedBox.shrink();
+
+    final isOpen = _showOnlyToCheck || _openSections.contains(title);
 
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: toCheck > 0
+              ? colors.error.withAlpha(110)
+              : colors.outlineVariant,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(icon, color: _brandGreen, size: 20),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
+          InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: _showOnlyToCheck
+                ? null
+                : () => setState(() {
+                    if (!_openSections.remove(title)) _openSections.add(title);
+                  }),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+              child: Row(
+                children: [
+                  Icon(icon, color: _brandGreen, size: 20),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
                   ),
-                ),
+                  if (toCheck > 0)
+                    _chip(
+                      '$toCheck to check',
+                      const Color(0xFFFFEBEE),
+                      const Color(0xFFC62828),
+                    )
+                  else
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      color: _brandGreen,
+                      size: 18,
+                    ),
+                  if (!_showOnlyToCheck)
+                    Icon(
+                      isOpen
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      color: colors.outline,
+                    ),
+                ],
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 14),
-          ...fields.map(_buildEditableField),
+          if (isOpen)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ...visibleFields.map(_buildEditableField),
+                  if (title == 'Student Information' && !_showOnlyToCheck)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Full name: ${_value('full_name').isEmpty ? '—' : _value('full_name')}',
+                        style: TextStyle(fontSize: 12, color: colors.outline),
+                      ),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
-
-  // ============================================================
-  // GENERATED EMAIL CARD
-  // ============================================================
 
   // ============================================================
   // ENROLLMENT CLASSIFICATION CARD
@@ -1341,55 +1452,6 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
     );
   }
 
-  Widget _buildGeneratedEmailCard() {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFE8F5E9),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFA5D6A7)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.alternate_email_rounded, color: _brandGreen, size: 19),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Generated Student Email Preview',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: _brandGreen,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SelectableText(
-            _generatedEmailPreview,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1B5E20),
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Generated from the student name and ID. '
-            'Actual mailbox creation requires a configured email service.',
-            style: TextStyle(fontSize: 11, color: Colors.black54),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ============================================================
   // HEADER CARD
   // ============================================================
@@ -1452,47 +1514,6 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
   }
 
   // ============================================================
-  // ERROR BANNER
-  // ============================================================
-
-  Widget _buildErrorBanner(ColorScheme colors) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
-      child: _saveError == null
-          ? const SizedBox.shrink()
-          : Container(
-              key: const ValueKey('save-error'),
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 18,
-                    color: colors.onErrorContainer,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _saveError!,
-                      style: TextStyle(
-                        color: colors.onErrorContainer,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-    );
-  }
-
-  // ============================================================
   // ACTION BUTTONS
   // ============================================================
 
@@ -1548,10 +1569,9 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
   Widget _buildEditableField(String key) {
     final colors = Theme.of(context).colorScheme;
     final controller = _c(key);
-    final isEmpty = controller.text.trim().isEmpty;
-
-    final needsReview =
-        !_aiExtractionUsed || _aiUncertainFields.contains(key) || isEmpty;
+    final error = _fieldError(key);
+    final flagged = _aiUncertainFields.contains(key);
+    final isRequired = _requiredFields.contains(key);
 
     final keyboardType = switch (key) {
       'email' => TextInputType.emailAddress,
@@ -1565,139 +1585,118 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
 
     final isEmail = key == 'email';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isEmpty ? colors.error.withAlpha(90) : colors.outlineVariant,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _fieldLabels[key]!,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ),
-              _reviewStatusChip(key),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TextFormField(
-            controller: controller,
-            keyboardType: keyboardType,
-            textCapitalization: isEmail
-                ? TextCapitalization.none
-                : TextCapitalization.words,
-            onChanged: (_) {
-              setState(() {
-                _saveError = null;
-              });
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: controller,
+        keyboardType: keyboardType,
+        textCapitalization: isEmail
+            ? TextCapitalization.none
+            : TextCapitalization.words,
+        onChanged: (_) {
+          setState(() {
+            // Once edited by the registrar, the AI warning is resolved.
+            _aiUncertainFields.remove(key);
+            if (const {
+              'first_name',
+              'middle_name',
+              'last_name',
+            }.contains(key)) {
+              _syncFullName();
+            }
+          });
 
-              if (_classificationKeys.contains(key)) {
-                _classifyDebounce?.cancel();
-                _classifyDebounce = Timer(
-                  const Duration(milliseconds: 700),
-                  () {
-                    if (mounted) _classifyEnrollee();
-                  },
-                );
-              }
-            },
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: 'Enter ${_fieldLabels[key]}',
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
-              ),
-              filled: true,
-              fillColor: needsReview
-                  ? Colors.orange.shade50
-                  : Colors.grey.shade50,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: isEmpty
-                      ? colors.error.withAlpha(120)
-                      : colors.outlineVariant,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: _brandGreen, width: 1.5),
-              ),
+          if (_classificationKeys.contains(key)) {
+            _classifyDebounce?.cancel();
+            _classifyDebounce = Timer(const Duration(milliseconds: 700), () {
+              if (mounted) _classifyEnrollee();
+            });
+          }
+        },
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        decoration: InputDecoration(
+          isDense: true,
+          labelText: isRequired ? '${_fieldLabels[key]} *' : _fieldLabels[key],
+          helperText: isEmail && error == null
+              ? 'The student signs up with this email.'
+              : (flagged && error == null
+                    ? 'Gemini was unsure. Please compare with the form.'
+                    : null),
+          helperStyle: TextStyle(
+            fontSize: 11,
+            color: flagged ? const Color(0xFFE65100) : colors.outline,
+          ),
+          errorText: error,
+          suffixIcon: _statusIcon(key),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 12,
+          ),
+          filled: true,
+          fillColor: flagged ? Colors.orange.shade50 : Colors.grey.shade50,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide(
+              color: flagged ? Colors.orange.shade300 : colors.outlineVariant,
             ),
           ),
-        ],
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: _brandGreen, width: 1.5),
+          ),
+        ),
       ),
     );
   }
 
   // ============================================================
-  // FIELD REVIEW STATUS
+  // FIELD STATUS
   // ============================================================
 
-  Widget _reviewStatusChip(String key) {
-    final isEmpty = _c(key).text.trim().isEmpty;
+  // Small icon inside the box: AI-filled (green) or AI-unsure (orange).
+  Widget? _statusIcon(String key) {
+    if (_fieldError(key) != null) return null;
 
-    final needsReview =
-        !_aiExtractionUsed || _aiUncertainFields.contains(key) || isEmpty;
+    if (_aiUncertainFields.contains(key)) {
+      return const Tooltip(
+        message: 'Check: Gemini was unsure',
+        child: Icon(
+          Icons.warning_amber_rounded,
+          size: 18,
+          color: Color(0xFFE65100),
+        ),
+      );
+    }
 
-    final label = !_aiExtractionUsed
-        ? 'Manual check'
-        : needsReview
-        ? 'Needs review'
-        : 'AI extracted';
+    if (_aiExtractionUsed && _value(key).isNotEmpty) {
+      return const Tooltip(
+        message: 'Filled by Gemini AI',
+        child: Icon(
+          Icons.auto_awesome_rounded,
+          size: 16,
+          color: Color(0xFF2E7D32),
+        ),
+      );
+    }
 
-    final background = needsReview
-        ? const Color(0xFFFFF3E0)
-        : const Color(0xFFE8F5E9);
+    return null;
+  }
 
-    final foreground = needsReview
-        ? const Color(0xFFE65100)
-        : const Color(0xFF2E7D32);
-
+  Widget _chip(String label, Color background, Color foreground) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            needsReview
-                ? Icons.warning_amber_rounded
-                : Icons.auto_awesome_rounded,
-            size: 11,
-            color: foreground,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: foreground,
-            ),
-          ),
-        ],
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: foreground,
+        ),
       ),
     );
   }

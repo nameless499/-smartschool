@@ -89,6 +89,111 @@ for (const field of fields) {
   };
 }
 
+// ---------------------------------------------------------------------
+// Post-processing: fix formats and flag values that cannot be right, so
+// the registrar knows exactly which boxes to check.
+// ---------------------------------------------------------------------
+
+const PLACEHOLDERS = /^(n\/?a|none|nil|null|-+|_+|\.+)$/i;
+const LABEL_WORDS =
+  /^(family|given|middle|first|last)\s*name$|^(student\s*i\.?d\.?.*|sex|religion|civil\s*status|date\s*of\s*birth)$/i;
+
+function flag(uncertain: string[], field: string) {
+  if (!uncertain.includes(field)) uncertain.push(field);
+}
+
+function cleanPhone(value: string): string {
+  let digits = value.replace(/[^0-9]/g, "");
+  if (digits.startsWith("63") && digits.length === 12) {
+    digits = `0${digits.slice(2)}`;
+  }
+  if (digits.length === 10 && digits.startsWith("9")) digits = `0${digits}`;
+  return digits;
+}
+
+function cleanExtractedFields(
+  values: Record<string, string>,
+  uncertain: string[],
+) {
+  // Placeholders and copied labels mean the box was empty.
+  for (const key of Object.keys(values)) {
+    const value = values[key].replace(/\s+/g, " ").trim();
+    values[key] =
+      PLACEHOLDERS.test(value) || LABEL_WORDS.test(value) ? "" : value;
+  }
+
+  // Middle name must not repeat another name part.
+  const first = values.first_name.toLowerCase();
+  const last = values.last_name.toLowerCase();
+  const middle = values.middle_name.toLowerCase();
+  if (middle && (middle === first || middle === last)) {
+    values.middle_name = "";
+    flag(uncertain, "middle_name");
+  }
+
+  // Full name is always built from the parts.
+  values.full_name = [values.first_name, values.middle_name, values.last_name]
+    .filter((part) => part)
+    .join(" ");
+
+  // Student ID: YY-NNNN.
+  const id = values.student_id.replace(/\s+/g, "").replace(/[–—]/g, "-");
+  const idMatch = id.match(/^(\d{2})-?(\d{4})$/);
+  if (idMatch) {
+    values.student_id = `${idMatch[1]}-${idMatch[2]}`;
+  } else if (id) {
+    values.student_id = id;
+    flag(uncertain, "student_id");
+  }
+
+  // Phone numbers: 09XXXXXXXXX.
+  for (const key of [
+    "contact_number",
+    "financier_contact",
+    "parents_contact_number",
+    "emergency_contact_number",
+  ]) {
+    if (!values[key]) continue;
+    const phone = cleanPhone(values[key]);
+    if (/^09\d{9}$/.test(phone)) {
+      values[key] = phone;
+    } else {
+      flag(uncertain, key);
+    }
+  }
+
+  // Email: lower case, no spaces.
+  if (values.personal_email) {
+    const email = values.personal_email.replace(/\s+/g, "").toLowerCase();
+    values.personal_email = email;
+    if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) {
+      flag(uncertain, "personal_email");
+    }
+  }
+
+  // Sex: Male / Female.
+  const sex = values.sex.toLowerCase();
+  if (sex === "m" || sex === "male") values.sex = "Male";
+  else if (sex === "f" || sex === "female") values.sex = "Female";
+  else if (sex) flag(uncertain, "sex");
+
+  // Graduation years: four digits, not in the future.
+  const thisYear = new Date().getFullYear();
+  for (const key of [
+    "elementary_graduation_year",
+    "junior_high_graduation_year",
+    "senior_high_graduation_year",
+  ]) {
+    if (!values[key]) continue;
+    const year = Number(values[key].replace(/[^0-9]/g, ""));
+    if (year >= 1950 && year <= thisYear) {
+      values[key] = String(year);
+    } else {
+      flag(uncertain, key);
+    }
+  }
+}
+
 const responseSchema = {
   type: "OBJECT",
   properties: {
@@ -331,6 +436,16 @@ Given Name + Middle Name + Family Name.
 
 Do not include labels in the extracted values.
 
+MIDDLE NAME RULES (common mistake, follow strictly):
+- Read middle_name ONLY from the handwriting directly
+  above or beside the printed "Middle Name" label.
+- If that box is blank, crossed out, or says N/A,
+  return "" for middle_name. A blank middle name is
+  normal and must NOT be marked uncertain.
+- Never copy the mother's maiden name, the given name,
+  the family name, or an initial written elsewhere into
+  middle_name.
+
 C. PERSONAL INFORMATION
 
 Look for:
@@ -454,6 +569,15 @@ information into these fields.
 
 If the form does not contain a separate completed
 Last School Attended entry, return empty strings.
+
+FORMATS:
+- student_id is usually YY-NNNN (e.g. 26-0199).
+- Phone numbers are Philippine mobiles: 11 digits
+  starting with 09. Read every digit carefully; digits
+  1/7, 0/6, 5/6 and 3/8 are often confused.
+- Write dates as written on the form.
+- Years are four digits (e.g. 2019).
+- Email addresses: copy each character exactly, no spaces.
 
 HANDWRITING AND UNCERTAINTY:
 
@@ -606,15 +730,17 @@ information before it is saved.
         }
 
         // Validate uncertain field names.
-        const uncertainFields = Array.isArray(
+        const uncertainFields: string[] = Array.isArray(
           parsed.uncertain_fields,
         )
           ? parsed.uncertain_fields.filter(
-              (value: unknown) =>
+              (value: unknown): value is string =>
                 typeof value === "string" &&
                 fields.includes(value),
             )
           : [];
+
+        cleanExtractedFields(extractedFields, uncertainFields);
 
         // Validate notes.
         const notes = Array.isArray(parsed.notes)

@@ -62,6 +62,10 @@ const GMAIL_IN_USE =
   "This Gmail is already used by another SmartSchool account. " +
   "Please use a different Gmail or sign in.";
 
+const GENERATED_EMAIL =
+  "That is the school-generated address on your record, not a real " +
+  "mailbox. Enter your own Gmail, the one you gave the Registrar.";
+
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
 const MAX_ALUMNI_REQUESTS_PER_EMAIL_PER_DAY = 3;
 const MAX_ALUMNI_REQUESTS_PER_DAY = 200;
@@ -183,6 +187,37 @@ async function gmailInUse(admin: SupabaseClient, email: string) {
     if ((count ?? 0) > 0) return true;
   }
   return false;
+}
+
+// The sign-up Gmail must be the student's own:
+// - never a school-generated address (those are not real mailboxes and
+//   may belong to strangers), and
+// - when the Registrar recorded a Gmail for the student, exactly that one,
+//   so the code goes to the address the student gave the school.
+async function signupEmailError(
+  admin: SupabaseClient,
+  student: { personal_email: string | null; generated_email: string | null },
+  email: string,
+): Promise<string | null> {
+  const { count, error } = await admin
+    .from("students")
+    .select("id", { count: "exact", head: true })
+    .ilike("generated_email", likeExact(email));
+
+  if (error) throw error;
+  if ((count ?? 0) > 0) return GENERATED_EMAIL;
+
+  const recorded = (student.personal_email ?? "").trim().toLowerCase();
+
+  if (isGmail(recorded) && recorded !== email) {
+    return (
+      "Use the Gmail you gave the Registrar when you enrolled " +
+      `(${maskEmail(recorded)}). If you no longer use it, ask the ` +
+      "Registrar to update your record first."
+    );
+  }
+
+  return null;
 }
 
 // ---- Graduate not in the records: ask the Registrar to verify ---------
@@ -492,7 +527,7 @@ Deno.serve(async (req) => {
 
     const { data: student, error: studentError } = await admin
       .from("students")
-      .select("id, student_id")
+      .select("id, student_id, personal_email, generated_email")
       .eq("id", studentRowId)
       .single();
 
@@ -521,6 +556,9 @@ Deno.serve(async (req) => {
 
     if (linkedError) throw linkedError;
     if ((linkedCount ?? 0) > 0) return fail(ALREADY_LINKED);
+
+    const emailError = await signupEmailError(admin, student, personalEmail);
+    if (emailError) return fail(emailError);
 
     if (await gmailInUse(admin, personalEmail)) return fail(GMAIL_IN_USE);
 

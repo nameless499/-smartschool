@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../widgets/app_drawer.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_alerts.dart';
 
 class ScannerScreen extends StatefulWidget {
   const ScannerScreen({super.key});
@@ -77,7 +78,12 @@ class _ScannerScreenState extends State<ScannerScreen>
         orElse: () => cameras.first,
       );
 
-      _controller = CameraController(camera, ResolutionPreset.high);
+      _controller = CameraController(
+        camera,
+        // Handwriting on a full A4 form needs more than 720p to read well.
+        ResolutionPreset.ultraHigh,
+        enableAudio: false,
+      );
       _initializeControllerFuture = _controller!.initialize();
 
       await _initializeControllerFuture;
@@ -94,13 +100,12 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins()),
-        backgroundColor: Colors.red.shade800,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
+    if (!mounted) return;
+    showAppAlert(
+      context,
+      title: 'Camera problem',
+      message: message,
+      kind: AlertKind.error,
     );
   }
 
@@ -350,15 +355,7 @@ class _ScannerScreenState extends State<ScannerScreen>
                     _buildIconButton(
                       icon: Icons.flash_off_rounded,
                       onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Flash toggle coming soon',
-                              style: GoogleFonts.poppins(),
-                            ),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
+                        showQuickToast(context, 'Flash toggle coming soon');
                       },
                     ),
                   ],

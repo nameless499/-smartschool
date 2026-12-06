@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../providers/auth_provider.dart';
 import '../../routes/app_routes.dart';
+import '../../widgets/app_alerts.dart';
 
 class VerifyStaffScreen extends StatefulWidget {
   const VerifyStaffScreen({super.key});
@@ -161,10 +162,7 @@ class _VerifyStaffScreenState extends State<VerifyStaffScreen> {
         leading: IconButton(
           icon: const Icon(Icons.logout_rounded),
           tooltip: 'Sign Out',
-          onPressed: () async {
-            await authProvider.signOut();
-            if (context.mounted) context.go(AppRoutes.login);
-          },
+          onPressed: () => confirmAndSignOut(context),
         ),
       ),
       body: SafeArea(

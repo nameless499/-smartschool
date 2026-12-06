@@ -230,23 +230,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
 
                       const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () =>
-                              context.push(AppRoutes.changePassword),
-                          icon: const Icon(Icons.lock_reset_rounded),
-                          label: Text(
-                            'Change Password',
-                            style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w600,
+                      // Full width on phones; a normal-size button on the
+                      // wider website layout instead of a long bar.
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(
+                          width: MediaQuery.of(context).size.width < 600
+                              ? double.infinity
+                              : null,
+                          child: OutlinedButton.icon(
+                            onPressed: () =>
+                                context.push(AppRoutes.changePassword),
+                            icon: const Icon(Icons.lock_reset_rounded),
+                            label: Text(
+                              'Change Password',
+                              style: GoogleFonts.poppins(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF1B5E20),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF1B5E20),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 22,
+                                vertical: 14,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             ),
                           ),
                         ),

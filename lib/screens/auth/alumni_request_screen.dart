@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../routes/app_routes.dart';
+import '../../widgets/app_alerts.dart';
 import '../../widgets/privacy_consent_field.dart';
 
 /// For graduates who are not in the student records yet (e.g. older
@@ -260,14 +261,11 @@ class _AlumniRequestScreenState extends State<AlumniRequestScreen> {
 
   void _showError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: GoogleFonts.poppins(fontSize: 12)),
-        backgroundColor: Colors.redAccent,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 5),
-      ),
+    showAppAlert(
+      context,
+      title: 'Request not sent',
+      message: message,
+      kind: AlertKind.error,
     );
   }
 
@@ -397,7 +395,8 @@ class _AlumniRequestScreenState extends State<AlumniRequestScreen> {
                         ),
                         LengthLimitingTextInputFormatter(20),
                       ],
-                      helper: 'Optional. It helps the Registrar find your file.',
+                      helper:
+                          'Optional. It helps the Registrar find your file.',
                     ),
 
                     const SizedBox(height: 22),
