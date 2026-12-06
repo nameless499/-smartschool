@@ -10,6 +10,7 @@ import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/change_password_screen.dart';
+import '../screens/auth/alumni_request_screen.dart';
 import '../screens/landing/landing_screen.dart';
 
 import '../screens/student/student_dashboard.dart';
@@ -22,6 +23,8 @@ import '../screens/registrar/document_processing_screen.dart';
 import '../screens/registrar/student_detail_screen.dart';
 import '../screens/registrar/verify_staff_screen.dart';
 import '../screens/registrar/request_detail_screen.dart';
+import '../screens/registrar/graduate_import_screen.dart';
+import '../screens/registrar/alumni_requests_screen.dart';
 
 import '../screens/admin/admin_dashboard.dart';
 import '../screens/admin/user_management_screen.dart';
@@ -50,6 +53,7 @@ class AppRoutes {
   static const String register = '/register';
   static const String forgotPassword = '/forgot-password';
   static const String changePassword = '/change-password';
+  static const String alumniRequest = '/alumni-request';
 
   static const String profile = '/profile';
 
@@ -70,6 +74,8 @@ class AppRoutes {
   static const String studentDetail = '/registrar/student/detail';
   static const String requestDetail = '/registrar/request/detail';
   static const String verifyStaff = '/staff/verify';
+  static const String graduateImport = '/registrar/graduates/import';
+  static const String alumniRequests = '/registrar/alumni-requests';
 
   // SCANNER
   static const String scanner = '/registrar/scanner';
@@ -110,6 +116,7 @@ class AppRoutes {
           register,
           forgotPassword,
           changePassword,
+          alumniRequest,
         ];
 
         if (!publicPaths.contains(path)) {
@@ -123,6 +130,7 @@ class AppRoutes {
       if (path == landing ||
           path == login ||
           path == register ||
+          path == alumniRequest ||
           path == forgotPassword) {
         if (authProvider.profile == null) {
           return null;
@@ -201,6 +209,11 @@ class AppRoutes {
         path: forgotPassword,
         name: 'forgotPassword',
         builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: alumniRequest,
+        name: 'alumniRequest',
+        builder: (context, state) => const AlumniRequestScreen(),
       ),
       GoRoute(
         path: changePassword,
@@ -286,6 +299,16 @@ class AppRoutes {
         path: studentRecords,
         name: 'studentRecords',
         builder: (context, state) => const StudentRecordsScreen(),
+      ),
+      GoRoute(
+        path: graduateImport,
+        name: 'graduateImport',
+        builder: (context, state) => const GraduateImportScreen(),
+      ),
+      GoRoute(
+        path: alumniRequests,
+        name: 'alumniRequests',
+        builder: (context, state) => const AlumniRequestsScreen(),
       ),
       GoRoute(
         path: documentProcessing,

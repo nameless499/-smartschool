@@ -13,6 +13,20 @@
 //      verified Gmail as the login (already confirmed). The generated
 //      Medina email stays on the student record only.
 //
+// Both actions also take registrantType ("student" | "alumni"). Alumni must
+// also send course and yearGraduated, and these must match the graduate
+// record. The category always comes from the record: a graduate who picks
+// "student" (or a current student who picks "alumni") is turned away.
+//
+// POST { action: "alumni_request", firstName, middleName, lastName,
+//        studentId?, course, yearGraduated, contactNumber, personalEmail,
+//        proofBase64, proofMimeType }
+//   -> a graduate who is not in the records asks the Registrar to verify
+//      them, with a photo of the diploma or TOR.
+//
+// POST { action: "notify_alumni_decision", requestId }   (staff token)
+//   -> emails the alumnus the Registrar's decision.
+//
 // Expected failures return HTTP 200 with { success: false, message } so the
 // app can show the message. Unexpected failures return HTTP 500.
 //
@@ -23,7 +37,7 @@
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 // =====================================================================
 
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6";
 
 const CODE_TTL_MINUTES = 10;
@@ -44,6 +58,16 @@ const ALREADY_LINKED =
 const GMAIL_IN_USE =
   "This Gmail is already used by another SmartSchool account. " +
   "Please use a different Gmail or sign in.";
+
+const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+const MAX_ALUMNI_REQUESTS_PER_EMAIL_PER_DAY = 3;
+const MAX_ALUMNI_REQUESTS_PER_DAY = 200;
+
+const PROOF_TYPES: Record<string, { ext: string; magic: number[] }> = {
+  "image/jpeg": { ext: "jpg", magic: [0xff, 0xd8, 0xff] },
+  "image/png": { ext: "png", magic: [0x89, 0x50, 0x4e, 0x47] },
+  "application/pdf": { ext: "pdf", magic: [0x25, 0x50, 0x44, 0x46] },
+};
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -99,7 +123,16 @@ function sameHash(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function sendCodeEmail(to: string, code: string, firstName: string) {
+function escapeHtml(value: string): string {
+  return value.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+async function sendMail(message: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}) {
   const user = Deno.env.get("GMAIL_USER");
   const pass = Deno.env.get("GMAIL_APP_PASSWORD");
   const fromName =
@@ -117,8 +150,11 @@ async function sendCodeEmail(to: string, code: string, firstName: string) {
     auth: { user, pass },
   });
 
-  await transporter.sendMail({
-    from: `"${fromName}" <${user}>`,
+  await transporter.sendMail({ from: `"${fromName}" <${user}>`, ...message });
+}
+
+async function sendCodeEmail(to: string, code: string, firstName: string) {
+  await sendMail({
     to,
     subject: `Your SmartSchool verification code: ${code}`,
     text:
@@ -127,7 +163,7 @@ async function sendCodeEmail(to: string, code: string, firstName: string) {
       `It expires in ${CODE_TTL_MINUTES} minutes.\n\n` +
       `If you did not request this, you can ignore this email.`,
     html:
-      `<p>Hi ${firstName.replace(/[<>&"]/g, "")},</p>` +
+      `<p>Hi ${escapeHtml(firstName)},</p>` +
       `<p>Your SmartSchool registration code is:</p>` +
       `<p style="font-size:28px;font-weight:bold;letter-spacing:6px;` +
       `color:#006633">${code}</p>` +
@@ -135,6 +171,272 @@ async function sendCodeEmail(to: string, code: string, firstName: string) {
       `<p style="color:#777;font-size:12px">If you did not request this, ` +
       `you can ignore this email.</p>`,
   });
+}
+
+function adminClient(): SupabaseClient {
+  return createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+}
+
+function isGmail(email: string): boolean {
+  return /^[a-z0-9._%+-]+@gmail\.com$/.test(email);
+}
+
+function isGraduationYear(value: string): boolean {
+  return /^[0-9]{4}$/.test(value) &&
+    Number(value) >= 1950 &&
+    Number(value) <= new Date().getFullYear();
+}
+
+// For .ilike(): a case-insensitive exact match, so escape LIKE wildcards.
+function likeExact(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => "\\" + c);
+}
+
+async function gmailInUse(admin: SupabaseClient, email: string) {
+  for (const [table, column] of [
+    ["profiles", "email"],
+    ["staff", "email"],
+  ]) {
+    const { count, error } = await admin
+      .from(table)
+      .select("*", { count: "exact", head: true })
+      .ilike(column, likeExact(email));
+
+    if (error) throw error;
+    if ((count ?? 0) > 0) return true;
+  }
+  return false;
+}
+
+// ---- Graduate not in the records: ask the Registrar to verify ---------
+async function handleAlumniRequest(body: Record<string, unknown>) {
+  const firstName = text(body.firstName);
+  const middleName = text(body.middleName);
+  const lastName = text(body.lastName);
+  const studentId = text(body.studentId).toUpperCase();
+  const course = text(body.course);
+  const yearGraduated = text(body.yearGraduated);
+  const contactNumber = normalizeContact(text(body.contactNumber));
+  const personalEmail = text(body.personalEmail).toLowerCase();
+  const mimeType = text(body.proofMimeType).toLowerCase();
+  const proofBase64 = text(body.proofBase64);
+
+  if (!firstName || !lastName) return fail("Please complete your name.");
+  if (!course) return fail("Please choose your course.");
+  if (!isGraduationYear(yearGraduated)) {
+    return fail("Enter the year you graduated, e.g. 2019.");
+  }
+  if (studentId && !/^[A-Z0-9-]{3,20}$/.test(studentId)) {
+    return fail("Enter your Student ID as printed on your school ID, or leave it blank.");
+  }
+  if (!/^09[0-9]{9}$/.test(contactNumber)) {
+    return fail("Enter a valid Philippine mobile number, e.g. 09171234567.");
+  }
+  if (!isGmail(personalEmail)) {
+    return fail("Enter a valid Gmail address (ending in @gmail.com).");
+  }
+
+  const proofType = PROOF_TYPES[mimeType];
+  if (!proofType || !proofBase64) {
+    return fail("Attach a photo of your diploma or Transcript of Records.");
+  }
+
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(proofBase64), (c) => c.charCodeAt(0));
+  } catch (_) {
+    return fail("The attached file could not be read. Please attach it again.");
+  }
+
+  if (bytes.length > MAX_PROOF_BYTES) {
+    return fail("The attached file is too large. The limit is 5 MB.");
+  }
+  if (!proofType.magic.every((b, i) => bytes[i] === b)) {
+    return fail("The attached file is not a valid JPG, PNG or PDF.");
+  }
+
+  const admin = adminClient();
+
+  if (await gmailInUse(admin, personalEmail)) return fail(GMAIL_IN_USE);
+
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+  const { data: mine, error: mineError } = await admin
+    .from("alumni_verification_requests")
+    .select("status, created_at")
+    .ilike("personal_email", likeExact(personalEmail))
+    .order("created_at", { ascending: false })
+    .limit(20);
+
+  if (mineError) throw mineError;
+
+  if (mine?.some((r) => r.status === "Pending")) {
+    return fail(
+      "You already have a request waiting for the Registrar. " +
+        "We will email you once it is reviewed.",
+    );
+  }
+  if (
+    (mine?.filter((r) => r.created_at >= dayAgo).length ?? 0) >=
+      MAX_ALUMNI_REQUESTS_PER_EMAIL_PER_DAY
+  ) {
+    return fail("Too many requests today. Please try again tomorrow.");
+  }
+
+  const { count: todayCount, error: todayError } = await admin
+    .from("alumni_verification_requests")
+    .select("id", { count: "exact", head: true })
+    .gte("created_at", dayAgo);
+
+  if (todayError) throw todayError;
+  if ((todayCount ?? 0) >= MAX_ALUMNI_REQUESTS_PER_DAY) {
+    return fail(
+      "The Registrar is receiving many requests right now. " +
+        "Please try again tomorrow.",
+    );
+  }
+
+  const id = crypto.randomUUID();
+  const proofPath = `${id}.${proofType.ext}`;
+
+  const { error: uploadError } = await admin.storage
+    .from("alumni_proofs")
+    .upload(proofPath, bytes, { contentType: mimeType, upsert: false });
+
+  if (uploadError) throw uploadError;
+
+  const { error: insertError } = await admin
+    .from("alumni_verification_requests")
+    .insert({
+      id,
+      student_id: studentId || null,
+      first_name: firstName,
+      middle_name: middleName || null,
+      last_name: lastName,
+      course,
+      year_graduated: yearGraduated,
+      contact_number: contactNumber,
+      personal_email: personalEmail,
+      proof_path: proofPath,
+      proof_type: mimeType,
+    });
+
+  if (insertError) {
+    await admin.storage.from("alumni_proofs").remove([proofPath]);
+    throw insertError;
+  }
+
+  // The request is saved either way; the email is only a receipt.
+  try {
+    await sendMail({
+      to: personalEmail,
+      subject: "We received your alumni verification request",
+      text:
+        `Hi ${firstName},\n\n` +
+        `The Registrar received your request to be verified as a graduate ` +
+        `(${course}, ${yearGraduated}). We will email you here once it is ` +
+        `reviewed.\n`,
+      html:
+        `<p>Hi ${escapeHtml(firstName)},</p>` +
+        `<p>The Registrar received your request to be verified as a graduate ` +
+        `(<b>${escapeHtml(course)}, ${escapeHtml(yearGraduated)}</b>).</p>` +
+        `<p>We will email you here once it is reviewed.</p>`,
+    });
+  } catch (mailError) {
+    console.error("ALUMNI RECEIPT MAIL ERROR", mailError);
+  }
+
+  return json({ success: true, maskedEmail: maskEmail(personalEmail) });
+}
+
+// ---- Staff: email the alumnus the decision ----------------------------
+async function handleNotifyAlumniDecision(
+  req: Request,
+  body: Record<string, unknown>,
+) {
+  const token = (req.headers.get("Authorization") ?? "")
+    .replace(/^Bearer\s+/i, "");
+  const admin = adminClient();
+
+  const { data: userData, error: userError } = await admin.auth.getUser(token);
+  if (userError || !userData?.user) {
+    return json({ success: false, message: "Please sign in again." }, 401);
+  }
+
+  const { data: profile, error: profileError } = await admin
+    .from("profiles")
+    .select("role")
+    .eq("id", userData.user.id)
+    .maybeSingle();
+
+  if (profileError) throw profileError;
+  if (!profile || !["registrar", "admin"].includes(profile.role)) {
+    return json({ success: false, message: "Not allowed." }, 403);
+  }
+
+  const requestId = text(body.requestId);
+  const { data: request, error: requestError } = await admin
+    .from("alumni_verification_requests")
+    .select(
+      "first_name, course, year_graduated, personal_email, status, " +
+        "approved_student_id, remarks",
+    )
+    .eq("id", requestId)
+    .maybeSingle();
+
+  if (requestError) throw requestError;
+  if (!request) return fail("Request not found.");
+  if (request.status === "Pending") return fail("This request is not reviewed yet.");
+
+  const name = request.first_name as string;
+
+  if (request.status === "Approved") {
+    const sid = request.approved_student_id as string;
+    await sendMail({
+      to: request.personal_email,
+      subject: "You are verified as a Medina College graduate",
+      text:
+        `Hi ${name},\n\n` +
+        `The Registrar verified your graduate record.\n\n` +
+        `You can now create your SmartSchool account. Open the app, tap ` +
+        `Sign Up, choose "Alumni", and enter:\n` +
+        `  Student ID: ${sid}\n` +
+        `  Course: ${request.course}\n` +
+        `  Year graduated: ${request.year_graduated}\n` +
+        `Use this Gmail address to sign up.\n`,
+      html:
+        `<p>Hi ${escapeHtml(name)},</p>` +
+        `<p>The Registrar verified your graduate record.</p>` +
+        `<p>You can now create your SmartSchool account. Open the app, tap ` +
+        `<b>Sign Up</b>, choose <b>Alumni</b>, and enter:</p>` +
+        `<ul><li>Student ID: <b>${escapeHtml(sid)}</b></li>` +
+        `<li>Course: ${escapeHtml(request.course)}</li>` +
+        `<li>Year graduated: ${escapeHtml(request.year_graduated)}</li></ul>` +
+        `<p>Use this Gmail address to sign up.</p>`,
+    });
+  } else {
+    const reason = (request.remarks as string | null) ?? "";
+    await sendMail({
+      to: request.personal_email,
+      subject: "Update on your alumni verification request",
+      text:
+        `Hi ${name},\n\n` +
+        `The Registrar could not verify your graduate record.\n` +
+        `Reason: ${reason}\n\n` +
+        `Please contact the Registrar's Office for help.\n`,
+      html:
+        `<p>Hi ${escapeHtml(name)},</p>` +
+        `<p>The Registrar could not verify your graduate record.</p>` +
+        `<p><b>Reason:</b> ${escapeHtml(reason)}</p>` +
+        `<p>Please contact the Registrar's Office for help.</p>`,
+    });
+  }
+
+  return json({ success: true });
 }
 
 Deno.serve(async (req) => {
@@ -150,6 +452,16 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
 
     const action = text(body.action);
+
+    if (action === "alumni_request") return await handleAlumniRequest(body);
+    if (action === "notify_alumni_decision") {
+      return await handleNotifyAlumniDecision(req, body);
+    }
+
+    const registrantType =
+      text(body.registrantType).toLowerCase() === "alumni" ? "alumni" : "student";
+    const course = text(body.course);
+    const yearGraduated = text(body.yearGraduated);
     const studentId = text(body.studentId).toUpperCase();
     const firstName = text(body.firstName);
     const middleName = text(body.middleName);
@@ -170,15 +482,18 @@ Deno.serve(async (req) => {
     }
 
     // The Gmail becomes the student's login, so only real Gmail addresses.
-    if (!/^[a-z0-9._%+-]+@gmail\.com$/.test(personalEmail)) {
+    if (!isGmail(personalEmail)) {
       return fail("Enter a valid Gmail address (ending in @gmail.com).");
     }
 
-    const admin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      { auth: { persistSession: false, autoRefreshToken: false } },
-    );
+    if (registrantType === "alumni") {
+      if (!course) return fail("Please choose your course.");
+      if (!isGraduationYear(yearGraduated)) {
+        return fail("Enter the year you graduated, e.g. 2019.");
+      }
+    }
+
+    const admin = adminClient();
 
     // ---- 1. Match the details against the registrar's records --------
     const { data: studentRowId, error: matchError } = await admin.rpc(
@@ -203,6 +518,20 @@ Deno.serve(async (req) => {
 
     if (studentError) throw studentError;
 
+    // ---- 1b. Student or alumni: the record decides --------------------
+    const { data: typeError, error: typeCheckError } = await admin.rpc(
+      "registration_type_error",
+      {
+        p_student_row_id: student.id,
+        p_registrant_type: registrantType,
+        p_course: course,
+        p_year_graduated: yearGraduated,
+      },
+    );
+
+    if (typeCheckError) throw typeCheckError;
+    if (typeError) return fail(typeError as string);
+
     // ---- 2. One account per student, one student per Gmail ------------
     // (The auth trigger repeats these checks case-insensitively.)
     const { count: linkedCount, error: linkedError } = await admin
@@ -213,19 +542,7 @@ Deno.serve(async (req) => {
     if (linkedError) throw linkedError;
     if ((linkedCount ?? 0) > 0) return fail(ALREADY_LINKED);
 
-    for (const [table, column] of [
-      ["profiles", "email"],
-      ["staff", "email"],
-    ]) {
-      const { count, error } = await admin
-        .from(table)
-        .select("*", { count: "exact", head: true })
-        // Case-insensitive exact match: escape LIKE wildcards.
-        .ilike(column, personalEmail.replace(/[\\%_]/g, "\\$&"));
-
-      if (error) throw error;
-      if ((count ?? 0) > 0) return fail(GMAIL_IN_USE);
-    }
+    if (await gmailInUse(admin, personalEmail)) return fail(GMAIL_IN_USE);
 
     // ---- 3a. Send a code ---------------------------------------------
     if (action === "send_code") {
@@ -385,6 +702,9 @@ Deno.serve(async (req) => {
         full_name: fullName,
         contact_number: contactNumber,
         personal_email: personalEmail,
+        registrant_type: registrantType,
+        course,
+        year_graduated: yearGraduated,
       },
     });
 

@@ -273,6 +273,30 @@ class _AppDrawerState extends State<AppDrawer> {
 
               // ACCOUNT MENU
               if (role == 'registrar' || role == 'admin') ...[
+                _sectionLabel('ALUMNI'),
+
+                _item(
+                  icon: Icons.workspace_premium_outlined,
+                  label: 'Alumni Requests',
+                  active: currentPath == AppRoutes.alumniRequests,
+                  onTap: () {
+                    _closeDrawerIfNeeded(context);
+                    context.go(AppRoutes.alumniRequests);
+                  },
+                ),
+
+                _item(
+                  icon: Icons.upload_file_rounded,
+                  label: 'Import Graduates',
+                  active: currentPath == AppRoutes.graduateImport,
+                  onTap: () {
+                    _closeDrawerIfNeeded(context);
+                    context.go(AppRoutes.graduateImport);
+                  },
+                ),
+              ],
+
+              if (role == 'registrar' || role == 'admin') ...[
                 _sectionLabel('ACCOUNT'),
 
                 _item(

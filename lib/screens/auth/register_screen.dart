@@ -27,6 +27,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   final _codeController = TextEditingController();
+  final _yearGraduatedController = TextEditingController();
+
+  // 'student' or 'alumni'. The server checks this against the record, so a
+  // graduate cannot sign up as a current student (or the other way round).
+  String _registrantType = 'student';
+  String? _course;
+  List<String> _courses = [];
+  bool _coursesLoading = false;
+
+  bool get _isAlumni => _registrantType == 'alumni';
 
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
@@ -44,8 +54,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
   static const Color _brandGreenDark = Color(0xFF004D26);
 
   @override
+  void initState() {
+    super.initState();
+    _loadCourses();
+  }
+
+  Future<void> _loadCourses() async {
+    setState(() => _coursesLoading = true);
+
+    try {
+      final data = await Supabase.instance.client.rpc(
+        'get_registration_courses',
+      );
+
+      final courses = <String>[
+        for (final item in (data as List))
+          (item is Map ? item.values.first : item).toString(),
+      ]..sort();
+
+      if (mounted) setState(() => _courses = courses);
+    } catch (e) {
+      debugPrint('LOAD COURSES ERROR: $e');
+    } finally {
+      if (mounted) setState(() => _coursesLoading = false);
+    }
+  }
+
+  @override
   void dispose() {
     _resendTimer?.cancel();
+    _yearGraduatedController.dispose();
     _codeController.dispose();
     _firstNameController.dispose();
     _middleNameController.dispose();
@@ -100,6 +138,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       'lastName': _lastNameController.text.trim(),
       'contactNumber': _normalizeContact(_contactController.text),
       'personalEmail': _emailController.text.trim().toLowerCase(),
+      'registrantType': _registrantType,
+      if (_isAlumni) 'course': _course ?? '',
+      if (_isAlumni) 'yearGraduated': _yearGraduatedController.text.trim(),
     };
   }
 
@@ -270,7 +311,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Your details matched the Medina student records and your '
+              'Your details matched the Medina records and your '
               'email was verified. Your account is approved and ready.',
               style: GoogleFonts.poppins(fontSize: 13),
             ),
@@ -431,7 +472,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       const SizedBox(height: 20),
 
                       Text(
-                        'Create Student Account',
+                        _isAlumni
+                            ? 'Create Alumni Account'
+                            : 'Create Student Account',
                         style: GoogleFonts.poppins(
                           fontSize: 23,
                           fontWeight: FontWeight.bold,
@@ -443,7 +486,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       const SizedBox(height: 6),
 
                       Text(
-                        'Register using your official Medina student information.',
+                        _isAlumni
+                            ? 'Register using the details on your Medina graduate record.'
+                            : 'Register using your official Medina student information.',
                         style: GoogleFonts.poppins(
                           fontSize: 12,
                           color: Colors.grey.shade600,
@@ -451,7 +496,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         textAlign: TextAlign.center,
                       ),
 
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24),
+
+                      _buildSectionTitle(
+                        'I am a...',
+                        Icons.how_to_reg_outlined,
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      _buildRegistrantTypePicker(),
+
+                      const SizedBox(height: 24),
 
                       _buildSectionTitle(
                         'Personal Information',
@@ -535,7 +591,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       const SizedBox(height: 24),
 
                       _buildSectionTitle(
-                        'Student Verification',
+                        _isAlumni
+                            ? 'Graduate Verification'
+                            : 'Student Verification',
                         Icons.verified_user_outlined,
                       ),
 
@@ -555,8 +613,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9-]')),
                           LengthLimitingTextInputFormatter(12),
                         ],
-                        helperText:
-                            'Enter it exactly as shown on your school ID.',
+                        helperText: _isAlumni
+                            ? 'The Student ID you had while studying at Medina.'
+                            : 'Enter it exactly as shown on your school ID.',
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
                             return 'Enter your Student ID';
@@ -571,6 +630,33 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           return null;
                         },
                       ),
+
+                      if (_isAlumni) ...[
+                        const SizedBox(height: 14),
+                        _buildCourseDropdown(),
+                        const SizedBox(height: 14),
+                        _buildTextField(
+                          controller: _yearGraduatedController,
+                          readOnly: _codeSent,
+                          label: 'Year Graduated',
+                          hint: 'e.g. 2019',
+                          icon: Icons.event_available_outlined,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(4),
+                          ],
+                          validator: (value) {
+                            final year = int.tryParse(value?.trim() ?? '');
+                            if (year == null ||
+                                year < 1950 ||
+                                year > DateTime.now().year) {
+                              return 'Enter the year you graduated, e.g. 2019';
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
 
                       const SizedBox(height: 14),
 
@@ -784,6 +870,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                       ),
 
+                      if (_isAlumni && !_codeSent) ...[
+                        const SizedBox(height: 16),
+                        _buildAlumniRequestLink(),
+                      ],
+
                       const SizedBox(height: 24),
 
                       // FOOTER
@@ -825,6 +916,137 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // STUDENT / ALUMNI CHOICE
+  // =========================================================
+
+  Widget _buildRegistrantTypePicker() {
+    return SegmentedButton<String>(
+      segments: [
+        ButtonSegment(
+          value: 'student',
+          icon: const Icon(Icons.school_outlined, size: 18),
+          label: Text(
+            'Current student',
+            style: GoogleFonts.poppins(fontSize: 12),
+          ),
+        ),
+        ButtonSegment(
+          value: 'alumni',
+          icon: const Icon(Icons.workspace_premium_outlined, size: 18),
+          label: Text('Alumni', style: GoogleFonts.poppins(fontSize: 12)),
+        ),
+      ],
+      selected: {_registrantType},
+      showSelectedIcon: false,
+      onSelectionChanged: _codeSent || _isVerifying
+          ? null
+          : (selection) => setState(() => _registrantType = selection.first),
+      style: SegmentedButton.styleFrom(
+        selectedBackgroundColor: _brandGreen,
+        selectedForegroundColor: Colors.white,
+        foregroundColor: _brandGreenDark,
+      ),
+    );
+  }
+
+  Widget _buildCourseDropdown() {
+    return DropdownButtonFormField<String>(
+      initialValue: _course,
+      isExpanded: true,
+      style: GoogleFonts.poppins(fontSize: 13, color: Colors.black87),
+      decoration: InputDecoration(
+        labelText: 'Course Graduated',
+        helperText: _coursesLoading
+            ? 'Loading courses...'
+            : (_courses.isEmpty
+                  ? 'Could not load the courses. Check your connection.'
+                  : null),
+        prefixIcon: const Icon(Icons.menu_book_outlined, size: 20),
+        suffixIcon: !_coursesLoading && _courses.isEmpty
+            ? IconButton(
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: _loadCourses,
+              )
+            : null,
+        filled: true,
+        fillColor: _codeSent ? Colors.grey.shade200 : Colors.grey.shade50,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.grey.shade200),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: _brandGreen, width: 1.5),
+        ),
+        labelStyle: GoogleFonts.poppins(color: Colors.grey.shade600),
+      ),
+      items: [
+        for (final course in _courses)
+          DropdownMenuItem(value: course, child: Text(course)),
+      ],
+      onChanged: _codeSent ? null : (value) => setState(() => _course = value),
+      validator: (value) =>
+          _isAlumni && (value == null || value.isEmpty)
+              ? 'Choose the course you graduated from'
+              : null,
+    );
+  }
+
+  Widget _buildAlumniRequestLink() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8E1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFFE082)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Graduated but not in our records?',
+            style: GoogleFonts.poppins(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: Colors.brown.shade800,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Older graduates may not be in the system yet. Send a photo of '
+            'your diploma or TOR and the Registrar will verify you.',
+            style: GoogleFonts.poppins(
+              fontSize: 11.5,
+              color: Colors.brown.shade700,
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _isVerifying
+                  ? null
+                  : () => context.push(AppRoutes.alumniRequest),
+              icon: const Icon(Icons.upload_file_rounded, size: 18),
+              label: Text(
+                'Request alumni verification',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: TextButton.styleFrom(foregroundColor: _brandGreen),
+            ),
+          ),
+        ],
       ),
     );
   }
