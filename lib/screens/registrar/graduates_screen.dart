@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../widgets/app_alerts.dart';
+import '../../widgets/pagination_bar.dart';
 import '../../widgets/staff_page_scaffold.dart';
 
 const Color _green = Color(0xFF006633);
@@ -73,6 +74,11 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
   String _status = 'All'; // All | Graduating | Alumni
   String _schoolYear = 'All';
 
+  /// Current page of the list, 0-based.
+  int _page = 0;
+  String _lastQuery = '';
+  final _scroll = ScrollController();
+
   static const _columns =
       'student_id, full_name, course, year_level, academic_standing, '
       'enrollment_status, school_year, year_graduated';
@@ -80,14 +86,25 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
   @override
   void initState() {
     super.initState();
-    _search.addListener(() => setState(() {}));
+    _search.addListener(() {
+      // Fires on cursor moves too; only a new query goes back to page 1.
+      if (_search.text == _lastQuery) return;
+      _lastQuery = _search.text;
+      setState(() => _page = 0);
+    });
     _load();
   }
 
   @override
   void dispose() {
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   Future<void> _load() async {
@@ -161,7 +178,10 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
 
   List<String> get _schoolYears {
     final years =
-        _listed.map((s) => s.schoolYear).where((y) => y.isNotEmpty).toSet()
+        _listed
+            .map((s) => s.schoolYear)
+            .where((y) => y.isNotEmpty)
+            .toSet()
             .toList()
           ..sort((a, b) => b.compareTo(a));
     return ['All', ...years];
@@ -201,6 +221,7 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
       setState(() {
         _status = 'All';
         _schoolYear = 'All';
+        _page = 0;
       });
     }
     if (mounted) setState(() {});
@@ -245,7 +266,9 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
       );
     }
 
-    final rows = _filtered();
+    final all = _filtered();
+    _page = PaginationBar.clampPage(_page, all.length);
+    final rows = PaginationBar.slice(all, _page);
     final years = _schoolYears;
     if (!years.contains(_schoolYear)) _schoolYear = 'All';
 
@@ -259,13 +282,12 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
     };
 
     return CustomScrollView(
+      controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          sliver: SliverToBoxAdapter(
-            child: _buildHeader(counts, years),
-          ),
+          sliver: SliverToBoxAdapter(child: _buildHeader(counts, years)),
         ),
         if (rows.isEmpty)
           SliverToBoxAdapter(
@@ -281,20 +303,33 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
               ),
             ),
           )
-        else
+        else ...[
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
             sliver: SliverList.builder(
               itemCount: rows.length,
               itemBuilder: (context, i) => _FadeIn(
                 key: ValueKey(
-                  '${rows[i].studentId}-$_status-$_schoolYear-${rows[i].status}',
+                  '${rows[i].studentId}-$_status-$_schoolYear-$_page-'
+                  '${rows[i].status}',
                 ),
                 index: i,
                 child: _GradTile(student: rows[i]),
               ),
             ),
           ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            sliver: SliverToBoxAdapter(
+              child: PaginationBar(
+                page: _page,
+                totalItems: all.length,
+                onPageChanged: _goToPage,
+                color: _green,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -364,7 +399,10 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
                 _pill(
                   label: '$s · ${counts[s]}',
                   selected: _status == s,
-                  onTap: () => setState(() => _status = s),
+                  onTap: () => setState(() {
+                    _status = s;
+                    _page = 0;
+                  }),
                 ),
               const SizedBox(width: 6),
               _schoolYearPicker(years),
@@ -415,7 +453,10 @@ class _GraduatesScreenState extends State<GraduatesScreen> {
                 child: Text(y == 'All' ? 'All school years' : 'S.Y. $y'),
               ),
           ],
-          onChanged: (v) => setState(() => _schoolYear = v ?? 'All'),
+          onChanged: (v) => setState(() {
+            _schoolYear = v ?? 'All';
+            _page = 0;
+          }),
         ),
       ),
     );
@@ -536,11 +577,7 @@ class _FadeIn extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: Duration(milliseconds: 260 + delay),
-      curve: Interval(
-        delay / (260 + delay),
-        1,
-        curve: Curves.easeOutCubic,
-      ),
+      curve: Interval(delay / (260 + delay), 1, curve: Curves.easeOutCubic),
       builder: (context, t, child) => Opacity(
         opacity: t,
         child: Transform.translate(
@@ -575,6 +612,22 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
   bool _onGraduatingTab = false;
   bool _showComplete = true;
   bool _busy = false;
+
+  /// Current page of the shown list, 0-based.
+  int _page = 0;
+  final _listScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _listScroll.dispose();
+    super.dispose();
+  }
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    if (_listScroll.hasClients) _listScroll.jumpTo(0);
+  }
+
   bool _changed = false;
   String? _done;
 
@@ -757,6 +810,9 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
       note = 'Once complete, they move to Complete.';
     }
 
+    _page = PaginationBar.clampPage(_page, shown.length);
+    final pageRows = PaginationBar.slice(shown, _page);
+
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -806,12 +862,14 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
                     setState(() {
                       _onGraduatingTab = false;
                       _done = null;
+                      _page = 0;
                     });
                   }),
                   _tab('Graduating', graduating.length, _onGraduatingTab, () {
                     setState(() {
                       _onGraduatingTab = true;
                       _done = null;
+                      _page = 0;
                     });
                   }),
                 ],
@@ -819,6 +877,7 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
             ),
             Flexible(
               child: ListView(
+                controller: _listScroll,
                 shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(22, 14, 22, 14),
                 children: [
@@ -829,12 +888,18 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
                         _pill(
                           label: 'Complete · ${complete.length}',
                           selected: _showComplete,
-                          onTap: () => setState(() => _showComplete = true),
+                          onTap: () => setState(() {
+                            _showComplete = true;
+                            _page = 0;
+                          }),
                         ),
                         _pill(
                           label: 'Incomplete · ${incomplete.length}',
                           selected: !_showComplete,
-                          onTap: () => setState(() => _showComplete = false),
+                          onTap: () => setState(() {
+                            _showComplete = false;
+                            _page = 0;
+                          }),
                         ),
                       ],
                     ),
@@ -889,17 +954,31 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
                       ),
                     )
                   else
-                    for (var i = 0; i < shown.length; i++)
+                    for (var i = 0; i < pageRows.length; i++)
                       _FadeIn(
                         key: ValueKey(
-                          '${shown[i].studentId}-$_onGraduatingTab-$_showComplete',
+                          '${pageRows[i].studentId}-$_onGraduatingTab-'
+                          '$_showComplete-$_page',
                         ),
                         index: i,
-                        child: _candidateTile(shown[i]),
+                        child: _candidateTile(pageRows[i]),
                       ),
                 ],
               ),
             ),
+            if (PaginationBar.pageCount(shown.length) > 1)
+              Container(
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: Color(0xFFEDF2EF))),
+                ),
+                child: PaginationBar(
+                  page: _page,
+                  totalItems: shown.length,
+                  onPageChanged: _goToPage,
+                  color: _green,
+                  padding: const EdgeInsets.fromLTRB(22, 2, 14, 2),
+                ),
+              ),
             Container(
               padding: const EdgeInsets.fromLTRB(22, 12, 22, 14),
               decoration: const BoxDecoration(
@@ -994,7 +1073,11 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
     } else if (s.isComplete) {
       chip = _chip('Complete', const Color(0xFFE8F5E9), _green);
     } else {
-      chip = _chip('Incomplete', const Color(0xFFFDECEA), const Color(0xFFB3261E));
+      chip = _chip(
+        'Incomplete',
+        const Color(0xFFFDECEA),
+        const Color(0xFFB3261E),
+      );
       extra = 'Irregular standing';
     }
 

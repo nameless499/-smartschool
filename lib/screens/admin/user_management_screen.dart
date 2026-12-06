@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../widgets/app_drawer.dart';
+import '../../widgets/pagination_bar.dart';
 import 'staff_accounts_section.dart';
 
 class UserManagementScreen extends StatefulWidget {
@@ -29,16 +30,21 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   String? _error;
   String _filterRole = 'All';
 
+  /// Current page of [_filtered], 0-based.
+  int _page = 0;
+  String _lastQuery = '';
+  final GlobalKey _directoryKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
-    _searchController.addListener(_applyFilter);
+    _searchController.addListener(_onSearchChanged);
     _loadUsers();
   }
 
   @override
   void dispose() {
-    _searchController.removeListener(_applyFilter);
+    _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -65,7 +71,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         _isLoading = false;
       });
 
-      _applyFilter();
+      _applyFilter(resetPage: false);
     } catch (e) {
       if (!mounted) return;
 
@@ -76,8 +82,28 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     }
   }
 
+  void _onSearchChanged() {
+    // The controller also fires on cursor moves; only a new query counts.
+    if (_searchController.text == _lastQuery) return;
+    _lastQuery = _searchController.text;
+    _applyFilter();
+  }
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    final directory = _directoryKey.currentContext;
+    if (directory != null) {
+      Scrollable.ensureVisible(
+        directory,
+        duration: const Duration(milliseconds: 250),
+      );
+    }
+  }
+
   // SEARCH AND FILTER
-  void _applyFilter() {
+  /// A new search or role filter starts again at page 1; a reload keeps
+  /// the page being viewed.
+  void _applyFilter({bool resetPage = true}) {
     final query = _searchController.text.toLowerCase().trim();
 
     final results = _users.where((user) {
@@ -102,6 +128,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 
     setState(() {
       _filtered = results;
+      _page = resetPage ? 0 : PaginationBar.clampPage(_page, results.length);
     });
   }
 
@@ -202,10 +229,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            'User account deleted.',
-            style: GoogleFonts.poppins(),
-          ),
+          content: Text('User account deleted.', style: GoogleFonts.poppins()),
           backgroundColor: primary,
           behavior: SnackBarBehavior.floating,
         ),
@@ -662,12 +686,23 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             ? (constraints.maxWidth - spacing) / 2
             : constraints.maxWidth;
 
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: _filtered.map((user) {
-            return SizedBox(width: cardWidth, child: _buildUserCard(user));
-          }).toList(),
+        return Column(
+          children: [
+            Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: PaginationBar.slice(_filtered, _page).map((user) {
+                return SizedBox(width: cardWidth, child: _buildUserCard(user));
+              }).toList(),
+            ),
+            PaginationBar(
+              page: _page,
+              totalItems: _filtered.length,
+              onPageChanged: _goToPage,
+              color: primary,
+              padding: const EdgeInsets.only(top: 14),
+            ),
+          ],
         );
       },
     );
@@ -773,6 +808,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                       _buildRoleFilters(),
                       const SizedBox(height: 20),
                       Row(
+                        key: _directoryKey,
                         children: [
                           Expanded(
                             child: Text(

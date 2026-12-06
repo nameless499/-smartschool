@@ -299,20 +299,6 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
               ],
-
-              if (role == 'registrar' || role == 'admin') ...[
-                _sectionLabel('ACCOUNT'),
-
-                _item(
-                  icon: Icons.person_outline_rounded,
-                  label: 'My Profile',
-                  active: currentPath == AppRoutes.profile,
-                  onTap: () {
-                    _closeDrawerIfNeeded(context);
-                    context.push(AppRoutes.profile);
-                  },
-                ),
-              ],
             ],
           ),
         ),
@@ -622,7 +608,20 @@ class _AppDrawerState extends State<AppDrawer> {
                 ),
               ],
             ),
-          if (_isExpanded) const SizedBox(height: 8),
+          // Collapsed sidebar: the avatar opens the profile instead.
+          if (!_isExpanded)
+            Tooltip(
+              message: 'My Profile',
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () {
+                  _closeDrawerIfNeeded(context);
+                  context.push(AppRoutes.profile);
+                },
+                child: _avatar(avatarUrl, fullName, radius: 16),
+              ),
+            ),
+          const SizedBox(height: 8),
           Tooltip(
             message: _isExpanded ? '' : 'Sign Out',
             child: Material(

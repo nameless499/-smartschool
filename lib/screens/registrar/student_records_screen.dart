@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../widgets/app_alerts.dart';
 import '../../widgets/app_drawer.dart';
 import '../../widgets/app_drawer_menu_button.dart';
+import '../../widgets/pagination_bar.dart';
 import '../../routes/app_routes.dart';
 
 /// Student list module: every student with course, year level, academic
@@ -21,6 +22,11 @@ class StudentRecordsScreen extends StatefulWidget {
 
 class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
   final _searchController = TextEditingController();
+  final _listScroll = ScrollController();
+  String _lastQuery = '';
+
+  /// Current page of [_filtered], 0-based.
+  int _page = 0;
 
   List<Map<String, dynamic>> _allStudents = [];
   List<Map<String, dynamic>> _filtered = [];
@@ -63,13 +69,14 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
   void initState() {
     super.initState();
     _loadStudents();
-    _searchController.addListener(_filterAndSort);
+    _searchController.addListener(_onSearchChanged);
   }
 
   @override
   void dispose() {
-    _searchController.removeListener(_filterAndSort);
+    _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
+    _listScroll.dispose();
     super.dispose();
   }
 
@@ -142,7 +149,7 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
         _isLoading = false;
       });
 
-      _filterAndSort();
+      _filterAndSort(resetPage: false);
     } catch (e) {
       if (!mounted) return;
 
@@ -156,7 +163,21 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
     return value.isEmpty ? fallback : value;
   }
 
-  void _filterAndSort() {
+  void _onSearchChanged() {
+    // The controller also fires on cursor moves; only a new query counts.
+    if (_searchController.text == _lastQuery) return;
+    _lastQuery = _searchController.text;
+    _filterAndSort();
+  }
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    if (_listScroll.hasClients) _listScroll.jumpTo(0);
+  }
+
+  /// Filters and sorts the list. A new search, filter or sort starts again
+  /// at page 1; a reload keeps the page being viewed.
+  void _filterAndSort({bool resetPage = true}) {
     if (!mounted) return;
 
     final query = _searchController.text.toLowerCase().trim();
@@ -200,7 +221,11 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
       };
     });
 
-    setState(() => _filtered = result);
+    setState(() {
+      _filtered = result;
+      _page = resetPage ? 0 : PaginationBar.clampPage(_page, result.length);
+    });
+    if (resetPage && _listScroll.hasClients) _listScroll.jumpTo(0);
   }
 
   int _count(String key, String value) =>
@@ -900,19 +925,48 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
                   : RefreshIndicator(
                       onRefresh: _loadStudents,
                       color: _brandGreen,
-                      child: ListView.builder(
-                        padding: EdgeInsets.fromLTRB(side, 8, 16, 90),
-                        itemCount: _filtered.length + (isDesktop ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (isDesktop) {
-                            if (index == 0) return _buildTableHeader();
-                            return _buildTableRow(_filtered[index - 1]);
-                          }
-                          return _buildMobileCard(_filtered[index]);
+                      child: Builder(
+                        builder: (context) {
+                          final rows = PaginationBar.slice(_filtered, _page);
+                          return ListView.builder(
+                            controller: _listScroll,
+                            padding: EdgeInsets.fromLTRB(
+                              side,
+                              8,
+                              16,
+                              _selectionMode ? 90 : 16,
+                            ),
+                            itemCount: rows.length + (isDesktop ? 1 : 0),
+                            itemBuilder: (context, index) {
+                              if (isDesktop) {
+                                if (index == 0) return _buildTableHeader();
+                                return _buildTableRow(rows[index - 1]);
+                              }
+                              return _buildMobileCard(rows[index]);
+                            },
+                          );
                         },
                       ),
                     ),
             ),
+            if (!_isLoading && PaginationBar.pageCount(_filtered.length) > 1)
+              Container(
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: Color(0xFFE3EAE6))),
+                ),
+                child: PaginationBar(
+                  page: _page,
+                  totalItems: _filtered.length,
+                  onPageChanged: _goToPage,
+                  color: _brandGreen,
+                  padding: EdgeInsets.fromLTRB(
+                    side,
+                    4,
+                    16,
+                    _selectionMode ? 72 : 4,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -923,11 +977,6 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
     final items = [
       ('Total', _allStudents.length, Colors.blueGrey),
       ('Enrolled', _count('enrollment_status', 'Enrolled'), _brandGreen),
-      (
-        'Not Enrolled',
-        _count('enrollment_status', 'Not Enrolled'),
-        Colors.orange.shade800,
-      ),
       ('Alumni', _count('student_category', 'Alumni'), Colors.indigo),
       ('Former', _count('student_category', 'Former'), Colors.brown),
       ('Regular', _count('academic_standing', 'Regular'), Colors.teal),

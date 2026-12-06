@@ -5,7 +5,11 @@ import 'package:intl/intl.dart';
 import '../../models/document_request.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../widgets/app_drawer.dart';
+import '../../widgets/pagination_bar.dart';
 
+/// Payment monitoring for staff. Top to bottom, by importance:
+/// receipts waiting for verification, money collected / awaiting / unpaid,
+/// then the records with status tabs, a compact search and sort.
 class PaymentMonitoringScreen extends StatefulWidget {
   const PaymentMonitoringScreen({super.key});
 
@@ -17,6 +21,7 @@ class PaymentMonitoringScreen extends StatefulWidget {
 class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
   final DocumentRequestRepository _repository = DocumentRequestRepository();
   final TextEditingController _searchController = TextEditingController();
+  final GlobalKey _recordsKey = GlobalKey();
 
   List<DocumentRequest> _requests = [];
 
@@ -25,22 +30,27 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
 
   String _selectedFilter = 'All';
   String _selectedSort = 'Newest First';
+  String _lastQuery = '';
 
+  /// Current page of the records, 0-based.
   int _currentPage = 0;
-  static const int _pageSize = 15;
 
   static const Color primaryGreen = Color(0xFF176B3A);
   static const Color backgroundColor = Color(0xFFF5F8F6);
+  static const Color _ink = Color(0xFF1D2939);
+  static const Color _line = Color(0xFFE8EDE9);
+  static const Color _amber = Color(0xFFB7791F);
 
-  final List<String> _filters = [
-    'All',
-    'Paid',
-    'Pending Verification',
-    'Unpaid',
-    'Rejected',
+  /// Status tabs: (filter value, short label). Pending first: it needs action.
+  static const List<(String, String)> _filters = [
+    ('All', 'All'),
+    ('Pending Verification', 'Pending'),
+    ('Unpaid', 'Unpaid'),
+    ('Paid', 'Paid'),
+    ('Rejected', 'Rejected'),
   ];
 
-  final List<String> _sortOptions = [
+  static const List<String> _sortOptions = [
     'Newest First',
     'Oldest First',
     'Student Name A-Z',
@@ -55,7 +65,9 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
     _loadPayments();
 
     _searchController.addListener(() {
-      if (!mounted) return;
+      // Fires on cursor moves too; only a new query goes back to page 1.
+      if (!mounted || _searchController.text == _lastQuery) return;
+      _lastQuery = _searchController.text;
       setState(() => _currentPage = 0);
     });
   }
@@ -95,11 +107,8 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
 
   String _normalize(String value) => value.trim().toLowerCase();
 
-  bool _matchesFilter(DocumentRequest request) {
-    if (_selectedFilter == 'All') return true;
-
-    return _normalize(request.paymentStatus) == _normalize(_selectedFilter);
-  }
+  bool _hasStatus(DocumentRequest request, String status) =>
+      _normalize(request.paymentStatus) == _normalize(status);
 
   bool _matchesSearch(DocumentRequest request) {
     final query = _normalize(_searchController.text);
@@ -116,41 +125,28 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
     return request.paymentSubmittedAt ?? request.createdAt;
   }
 
-  List<DocumentRequest> get _filteredRequests {
+  List<DocumentRequest> _filteredRequests() {
     final results = _requests
-        .where(_matchesFilter)
+        .where(
+          (r) => _selectedFilter == 'All' || _hasStatus(r, _selectedFilter),
+        )
         .where(_matchesSearch)
         .toList();
+
+    int byName(DocumentRequest a, DocumentRequest b) =>
+        a.studentName.toLowerCase().compareTo(b.studentName.toLowerCase());
 
     switch (_selectedSort) {
       case 'Oldest First':
         results.sort((a, b) => _paymentDate(a).compareTo(_paymentDate(b)));
-        break;
-
       case 'Student Name A-Z':
-        results.sort(
-          (a, b) => a.studentName.toLowerCase().compareTo(
-            b.studentName.toLowerCase(),
-          ),
-        );
-        break;
-
+        results.sort(byName);
       case 'Student Name Z-A':
-        results.sort(
-          (a, b) => b.studentName.toLowerCase().compareTo(
-            a.studentName.toLowerCase(),
-          ),
-        );
-        break;
-
+        results.sort((a, b) => byName(b, a));
       case 'Highest Amount':
         results.sort((a, b) => b.totalAmount.compareTo(a.totalAmount));
-        break;
-
       case 'Lowest Amount':
         results.sort((a, b) => a.totalAmount.compareTo(b.totalAmount));
-        break;
-
       default:
         results.sort((a, b) => _paymentDate(b).compareTo(_paymentDate(a)));
     }
@@ -158,25 +154,31 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
     return results;
   }
 
-  int _countByPaymentStatus(String status) {
-    return _requests.where((request) {
-      return _normalize(request.paymentStatus) == _normalize(status);
-    }).length;
+  int _countByStatus(String status) {
+    if (status == 'All') return _requests.length;
+    return _requests.where((r) => _hasStatus(r, status)).length;
   }
 
-  int get _totalPages {
-    if (_filteredRequests.isEmpty) return 1;
-    return (_filteredRequests.length / _pageSize).ceil();
+  double _sumByStatus(String status) => _requests
+      .where((r) => _hasStatus(r, status))
+      .fold(0.0, (sum, r) => sum + r.totalAmount);
+
+  void _setFilter(String filter) {
+    setState(() {
+      _selectedFilter = filter;
+      _currentPage = 0;
+    });
   }
 
-  List<DocumentRequest> get _paginatedRequests {
-    final start = _currentPage * _pageSize;
-
-    if (start >= _filteredRequests.length) return [];
-
-    final end = (start + _pageSize).clamp(0, _filteredRequests.length).toInt();
-
-    return _filteredRequests.sublist(start, end);
+  void _goToPage(int page) {
+    setState(() => _currentPage = page);
+    final records = _recordsKey.currentContext;
+    if (records != null) {
+      Scrollable.ensureVisible(
+        records,
+        duration: const Duration(milliseconds: 250),
+      );
+    }
   }
 
   String _currency(double amount) {
@@ -198,7 +200,7 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
       case 'paid':
         return const Color(0xFF16834A);
       case 'pending verification':
-        return const Color(0xFFB7791F);
+        return _amber;
       case 'rejected':
         return const Color(0xFFDC4444);
       default:
@@ -219,245 +221,362 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
     }
   }
 
-  Widget _sectionTitle(String title, {String? subtitle}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: Color(0xFF1D2939),
+  // ============================================================
+  // 1. NEEDS ATTENTION
+  // ============================================================
+
+  Widget _buildAttentionBar() {
+    final pending = _countByStatus('Pending Verification');
+    if (pending == 0) return const SizedBox.shrink();
+
+    final reviewing = _selectedFilter == 'Pending Verification';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF8EB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFF5DDB0)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.hourglass_top_rounded, color: _amber, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              pending == 1
+                  ? '1 payment is waiting for verification'
+                  : '$pending payments are waiting for verification',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF7A4F0E),
+              ),
+            ),
           ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-          ),
+          if (!reviewing)
+            TextButton(
+              onPressed: () => _setFilter('Pending Verification'),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF7A4F0E),
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              child: const Text('Review now'),
+            ),
         ],
-      ],
+      ),
     );
   }
 
-  Widget _buildSummaryCard({
-    required String title,
-    required int count,
-    required IconData icon,
-    required Color color,
-  }) {
+  // ============================================================
+  // 2. OVERVIEW
+  // ============================================================
+
+  Widget _buildOverview() {
+    final metrics = [
+      (
+        'Collected',
+        _sumByStatus('Paid'),
+        '${_countByStatus('Paid')} paid',
+        primaryGreen,
+      ),
+      (
+        'Awaiting verification',
+        _sumByStatus('Pending Verification'),
+        '${_countByStatus('Pending Verification')} receipts',
+        _amber,
+      ),
+      (
+        'Unpaid',
+        _sumByStatus('Unpaid'),
+        '${_countByStatus('Unpaid')} requests',
+        const Color(0xFF64748B),
+      ),
+    ];
+
+    Widget metric((String, double, String, Color) m) {
+      final (label, amount, detail, color) = m;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _currency(amount),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: _ink,
+                ),
+              ),
+            ),
+            Text(
+              detail,
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
-      width: 185,
-      padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: const Color(0xFFE8EDE9)),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _line),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 520) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < metrics.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, color: _line),
+                  metric(metrics[i]),
+                ],
+              ],
+            );
+          }
+
+          return IntrinsicHeight(
+            child: Row(
+              children: [
+                for (var i = 0; i < metrics.length; i++) ...[
+                  if (i > 0) const VerticalDivider(width: 1, color: _line),
+                  Expanded(child: metric(metrics[i])),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ============================================================
+  // 3. RECORDS: toolbar
+  // ============================================================
+
+  Widget _buildStatusTabs() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          for (final (value, label) in _filters)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: _statusTab(value, label),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statusTab(String value, String label) {
+    final selected = _selectedFilter == value;
+    final count = _countByStatus(value);
+
+    return Material(
+      color: selected ? primaryGreen : const Color(0xFFF2F5F3),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => _setFilter(value),
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
               Text(
-                count.toString(),
-                style: const TextStyle(
-                  fontSize: 25,
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : Colors.grey.shade700,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF1D2939),
+                  color: selected
+                      ? Colors.white.withValues(alpha: 0.8)
+                      : Colors.grey.shade500,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 15),
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade700,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildSummarySection() {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: [
-        _buildSummaryCard(
-          title: 'Total Requests',
-          count: _requests.length,
-          icon: Icons.receipt_long_outlined,
-          color: primaryGreen,
+  Widget _buildSearchField() {
+    return SizedBox(
+      height: 36,
+      child: TextField(
+        controller: _searchController,
+        style: const TextStyle(fontSize: 12.5),
+        textAlignVertical: TextAlignVertical.center,
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: 'Search name, ID or request #',
+          hintStyle: TextStyle(fontSize: 12.5, color: Colors.grey.shade500),
+          prefixIcon: Icon(Icons.search, size: 18, color: Colors.grey.shade500),
+          prefixIconConstraints: const BoxConstraints(minWidth: 36),
+          suffixIcon: _searchController.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear',
+                  iconSize: 16,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.clear),
+                  onPressed: _searchController.clear,
+                ),
+          filled: true,
+          fillColor: const Color(0xFFF9FBF9),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: Colors.grey.shade300),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: Colors.grey.shade300),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(8),
+            borderSide: const BorderSide(color: primaryGreen),
+          ),
         ),
-        _buildSummaryCard(
-          title: 'Paid',
-          count: _countByPaymentStatus('Paid'),
-          icon: Icons.check_circle_outline,
-          color: Colors.green,
-        ),
-        _buildSummaryCard(
-          title: 'Pending Verification',
-          count: _countByPaymentStatus('Pending Verification'),
-          icon: Icons.hourglass_top,
-          color: Colors.orange,
-        ),
-        _buildSummaryCard(
-          title: 'Unpaid',
-          count: _countByPaymentStatus('Unpaid'),
-          icon: Icons.money_off_outlined,
-          color: Colors.blueGrey,
-        ),
-        _buildSummaryCard(
-          title: 'Rejected',
-          count: _countByPaymentStatus('Rejected'),
-          icon: Icons.cancel_outlined,
-          color: Colors.red,
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildSearchAndSort() {
+  Widget _buildSortMenu() {
+    return PopupMenuButton<String>(
+      tooltip: 'Sort: $_selectedSort',
+      initialValue: _selectedSort,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      onSelected: (value) {
+        setState(() {
+          _selectedSort = value;
+          _currentPage = 0;
+        });
+      },
+      itemBuilder: (context) => [
+        for (final option in _sortOptions)
+          PopupMenuItem(
+            value: option,
+            height: 40,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: option == _selectedSort
+                      ? primaryGreen
+                      : Colors.transparent,
+                ),
+                const SizedBox(width: 8),
+                Text(option, style: const TextStyle(fontSize: 13)),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        height: 36,
+        width: 36,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF9FBF9),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: const Icon(Icons.sort_rounded, size: 18, color: primaryGreen),
+      ),
+    );
+  }
+
+  Widget _buildToolbar() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final search = TextField(
-          controller: _searchController,
-          decoration: InputDecoration(
-            hintText: 'Search student, ID, request number...',
-            prefixIcon: const Icon(Icons.search, size: 20),
-            suffixIcon: _searchController.text.isEmpty
-                ? null
-                : IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: _searchController.clear,
-                  ),
-            filled: true,
-            fillColor: const Color(0xFFF9FBF9),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 13,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: primaryGreen),
-            ),
-          ),
+        final searchAndSort = Row(
+          children: [
+            Expanded(child: _buildSearchField()),
+            const SizedBox(width: 6),
+            _buildSortMenu(),
+          ],
         );
 
-        final sort = DropdownButtonFormField<String>(
-          initialValue: _selectedSort,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: 'Sort records',
-            filled: true,
-            fillColor: const Color(0xFFF9FBF9),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          items: _sortOptions.map((option) {
-            return DropdownMenuItem(
-              value: option,
-              child: Text(
-                option,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 13),
-              ),
-            );
-          }).toList(),
-          onChanged: (value) {
-            if (value == null) return;
-
-            setState(() {
-              _selectedSort = value;
-              _currentPage = 0;
-            });
-          },
-        );
-
-        if (constraints.maxWidth < 600) {
-          return Column(children: [search, const SizedBox(height: 12), sort]);
+        if (constraints.maxWidth < 720) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildStatusTabs(),
+              const SizedBox(height: 10),
+              searchAndSort,
+            ],
+          );
         }
 
         return Row(
           children: [
-            Expanded(flex: 3, child: search),
+            Expanded(child: _buildStatusTabs()),
             const SizedBox(width: 12),
-            Expanded(flex: 2, child: sort),
+            SizedBox(width: 300, child: searchAndSort),
           ],
         );
       },
     );
   }
 
-  Widget _buildFilters() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: _filters.map((filter) {
-          final selected = _selectedFilter == filter;
-
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(filter),
-              selected: selected,
-              selectedColor: primaryGreen.withValues(alpha: 0.12),
-              backgroundColor: Colors.white,
-              checkmarkColor: primaryGreen,
-              side: BorderSide(
-                color: selected ? primaryGreen : Colors.grey.shade300,
-              ),
-              labelStyle: TextStyle(
-                color: selected ? primaryGreen : Colors.grey.shade700,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                fontSize: 12,
-              ),
-              onSelected: (_) {
-                setState(() {
-                  _selectedFilter = filter;
-                  _currentPage = 0;
-                });
-              },
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
+  // ============================================================
+  // 3. RECORDS: rows
+  // ============================================================
 
   Widget _buildStatusBadge(String status) {
     final color = _statusColor(status);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
@@ -465,16 +584,14 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(_statusIcon(status), size: 14, color: color),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              status,
-              style: TextStyle(
-                color: color,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
+          Icon(_statusIcon(status), size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            status,
+            style: TextStyle(
+              color: color,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -482,45 +599,61 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
     );
   }
 
-  Widget _buildInfoItem(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 9),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 115,
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-            ),
+  Widget _detail(IconData icon, String text) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: Colors.grey.shade500),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
           ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF344054),
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _buildRequestCard(DocumentRequest request) {
+  ButtonStyle _smallButton({Color? color, bool outlined = false}) {
+    final c = color ?? primaryGreen;
+    return ButtonStyle(
+      visualDensity: VisualDensity.compact,
+      minimumSize: const WidgetStatePropertyAll(Size(0, 32)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 12),
+      ),
+      textStyle: const WidgetStatePropertyAll(
+        TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      foregroundColor: WidgetStatePropertyAll(outlined ? c : Colors.white),
+      iconColor: WidgetStatePropertyAll(outlined ? c : Colors.white),
+      backgroundColor: WidgetStatePropertyAll(
+        outlined ? Colors.transparent : c,
+      ),
+      side: outlined
+          ? WidgetStatePropertyAll(BorderSide(color: c.withValues(alpha: 0.6)))
+          : null,
+    );
+  }
+
+  Widget _buildRequestRow(DocumentRequest request) {
     final pending = request.isPaymentPending;
     final hasReceipt = request.hasPaymentReceipt;
+    final name = request.studentName.trim();
+
+    final method = request.paymentMethod ?? 'No method';
+    final reference = request.paymentReference;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(17),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: const Color(0xFFE8EDE9)),
+        color: pending ? const Color(0xFFFFFCF5) : Colors.white,
+        border: const Border(bottom: BorderSide(color: _line)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -528,14 +661,17 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: primaryGreen.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(10),
+              CircleAvatar(
+                radius: 17,
+                backgroundColor: primaryGreen.withValues(alpha: 0.08),
+                child: Text(
+                  name.isEmpty ? '?' : name[0].toUpperCase(),
+                  style: const TextStyle(
+                    color: primaryGreen,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
                 ),
-                child: const Icon(Icons.person_outline, color: primaryGreen),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -543,111 +679,106 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      request.studentName,
+                      name.isEmpty ? 'Unknown student' : name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF1D2939),
+                        color: _ink,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
-                      'Request #${request.requestNumber}',
+                      '${request.studentId ?? 'No ID'} · '
+                      '#${request.requestNumber}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11,
                         color: Colors.grey.shade600,
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 4,
+                      children: [
+                        _detail(
+                          Icons.description_outlined,
+                          request.documentName,
+                        ),
+                        _detail(
+                          Icons.account_balance_wallet_outlined,
+                          reference == null || reference.isEmpty
+                              ? method
+                              : '$method · Ref $reference',
+                        ),
+                        _detail(
+                          Icons.schedule_rounded,
+                          _formatDate(request.paymentSubmittedAt),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Flexible(child: _buildStatusBadge(request.paymentStatus)),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _currency(request.totalAmount),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: _ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  _buildStatusBadge(request.paymentStatus),
+                ],
+              ),
             ],
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 15),
-            child: Divider(height: 1),
-          ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth > 550;
-
-              final details = [
-                _buildInfoItem(
-                  'Student ID',
-                  request.studentId ?? 'Not available',
-                ),
-                _buildInfoItem('Document', request.documentName),
-                _buildInfoItem(
-                  'Payment Method',
-                  request.paymentMethod ?? 'Not specified',
-                ),
-                _buildInfoItem(
-                  'Reference',
-                  request.paymentReference ?? 'Not provided',
-                ),
-                _buildInfoItem('Amount', _currency(request.totalAmount)),
-                _buildInfoItem(
-                  'Submitted',
-                  _formatDate(request.paymentSubmittedAt),
-                ),
-              ];
-
-              if (!isWide) {
-                return Column(children: details);
-              }
-
-              return GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 6.5,
-                crossAxisSpacing: 16,
-                children: details,
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (hasReceipt)
-                OutlinedButton.icon(
-                  onPressed: () => _viewReceipt(request),
-                  icon: const Icon(Icons.receipt_long_outlined, size: 17),
-                  label: const Text('View Receipt'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: primaryGreen,
-                    side: const BorderSide(color: primaryGreen),
-                  ),
-                ),
-              if (pending) ...[
-                FilledButton.icon(
-                  onPressed: () => _confirmReview(request, approved: true),
-                  style: FilledButton.styleFrom(backgroundColor: primaryGreen),
-                  icon: const Icon(Icons.check, size: 17),
-                  label: const Text('Verify Payment'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => _confirmReview(request, approved: false),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.red,
-                    side: const BorderSide(color: Colors.red),
-                  ),
-                  icon: const Icon(Icons.close, size: 17),
-                  label: const Text('Reject'),
-                ),
-              ],
-            ],
-          ),
-          if (!hasReceipt)
+          if (hasReceipt || pending)
             Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                'No receipt uploaded.',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+              padding: const EdgeInsets.only(top: 10, left: 46),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (hasReceipt)
+                    OutlinedButton.icon(
+                      onPressed: () => _viewReceipt(request),
+                      style: _smallButton(outlined: true),
+                      icon: const Icon(Icons.receipt_long_outlined, size: 15),
+                      label: const Text('Receipt'),
+                    )
+                  else
+                    Text(
+                      'No receipt uploaded',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.grey.shade500,
+                      ),
+                    ),
+                  if (pending) ...[
+                    FilledButton.icon(
+                      onPressed: () => _confirmReview(request, approved: true),
+                      style: _smallButton(),
+                      icon: const Icon(Icons.check, size: 15),
+                      label: const Text('Verify'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _confirmReview(request, approved: false),
+                      style: _smallButton(color: Colors.red, outlined: true),
+                      icon: const Icon(Icons.close, size: 15),
+                      label: const Text('Reject'),
+                    ),
+                  ],
+                ],
               ),
             ),
         ],
@@ -836,70 +967,25 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
     }
   }
 
-  Widget _buildPagination() {
-    final total = _filteredRequests.length;
-
-    if (total <= _pageSize) return const SizedBox.shrink();
-
-    final start = (_currentPage * _pageSize) + 1;
-    final end = ((_currentPage + 1) * _pageSize).clamp(0, total).toInt();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              'Showing $start-$end of $total records',
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-            ),
-          ),
-          IconButton(
-            onPressed: _currentPage > 0
-                ? () => setState(() => _currentPage--)
-                : null,
-            icon: const Icon(Icons.chevron_left),
-          ),
-          Text(
-            '${_currentPage + 1} / $_totalPages',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          IconButton(
-            onPressed: _currentPage < _totalPages - 1
-                ? () => setState(() => _currentPage++)
-                : null,
-            icon: const Icon(Icons.chevron_right),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildEmptyState() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(35),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: const Color(0xFFE8EDE9)),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
       child: Column(
         children: [
           Icon(
             Icons.receipt_long_outlined,
-            size: 45,
+            size: 40,
             color: Colors.grey.shade400,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           const Text(
             'No payment records found',
-            style: TextStyle(fontWeight: FontWeight.w600),
+            style: TextStyle(fontWeight: FontWeight.w600, color: _ink),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 4),
           Text(
-            'Try changing your search or filter.',
-            style: TextStyle(color: Colors.grey.shade600),
+            'Try another status or search.',
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 12.5),
           ),
         ],
       ),
@@ -942,55 +1028,85 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
 
     if (_error != null) return _buildErrorState();
 
+    final filtered = _filteredRequests();
+    _currentPage = PaginationBar.clampPage(_currentPage, filtered.length);
+    final pageRows = PaginationBar.slice(filtered, _currentPage);
+
     return RefreshIndicator(
       onRefresh: _loadPayments,
       color: primaryGreen,
       child: ListView(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         children: [
-          const Text(
-            'Payment Overview',
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF1D2939),
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            'Monitor student payments and verify submitted receipts.',
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-          ),
-          const SizedBox(height: 22),
-          _buildSummarySection(),
-          const SizedBox(height: 28),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: const Color(0xFFE8EDE9)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _sectionTitle(
-                  'Payment Records',
-                  subtitle:
-                      'Search, filter, sort, and review student payments.',
-                ),
-                const SizedBox(height: 18),
-                _buildSearchAndSort(),
-                const SizedBox(height: 14),
-                _buildFilters(),
-                const SizedBox(height: 16),
-                if (_filteredRequests.isEmpty)
-                  _buildEmptyState()
-                else ...[
-                  ..._paginatedRequests.map(_buildRequestCard),
-                  _buildPagination(),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1100),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildAttentionBar(),
+                  _buildOverview(),
+                  const SizedBox(height: 16),
+                  Container(
+                    key: _recordsKey,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: _line),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  const Text(
+                                    'Payment Records',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      color: _ink,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    '${filtered.length} shown · '
+                                    '$_selectedSort',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              _buildToolbar(),
+                            ],
+                          ),
+                        ),
+                        const Divider(height: 1, color: _line),
+                        if (filtered.isEmpty)
+                          _buildEmptyState()
+                        else ...[
+                          ...pageRows.map(_buildRequestRow),
+                          PaginationBar(
+                            page: _currentPage,
+                            totalItems: filtered.length,
+                            onPageChanged: _goToPage,
+                            color: primaryGreen,
+                            padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
-              ],
+              ),
             ),
           ),
         ],
@@ -1019,7 +1135,7 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 17,
-                color: Color(0xFF1D2939),
+                color: _ink,
               ),
             ),
             actions: [
@@ -1030,6 +1146,10 @@ class _PaymentMonitoringScreenState extends State<PaymentMonitoringScreen> {
               ),
               const SizedBox(width: 8),
             ],
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Divider(height: 1, color: _line),
+            ),
           ),
 
           // Desktop sidebar and content
