@@ -8,7 +8,8 @@ class DocumentType {
   final String? description;
   final List<String> requiredDocuments; // 👈 NEW FIELD
 
-  /// Who may request this document: 'All', 'Student' or 'Alumni'.
+  /// Who may request this document: 'All', or a comma list of categories
+  /// from 'Student', 'Alumni' and 'Former' (e.g. 'Student,Former').
   final String availableTo;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -72,16 +73,39 @@ class DocumentType {
   bool get hasRequirements => requiredDocuments.isNotEmpty;
   int get requirementCount => requiredDocuments.length;
 
-  /// Whether a student in [studentCategory] ('Student' or 'Alumni') may
-  /// request this document. The database enforces the same rule.
+  static const categories = ['Student', 'Alumni', 'Former'];
+
+  static const categoryNames = {
+    'Student': 'Current students',
+    'Alumni': 'Alumni',
+    'Former': 'Former students',
+  };
+
+  /// The categories this document is offered to.
+  Set<String> get audience => availableTo == 'All'
+      ? categories.toSet()
+      : availableTo.split(',').map((c) => c.trim()).toSet();
+
+  /// Whether a student in [studentCategory] ('Student', 'Alumni' or
+  /// 'Former') may request this document. The database enforces the same
+  /// rule.
   bool isAvailableFor(String? studentCategory) {
     if (availableTo == 'All') return true;
-    return availableTo == studentCategory;
+    return audience.contains(studentCategory);
   }
 
-  String get audienceLabel => switch (availableTo) {
-    'Alumni' => 'Alumni only',
-    'Student' => 'Current students only',
-    _ => 'Students & alumni',
-  };
+  String get audienceLabel {
+    if (availableTo == 'All') return 'Everyone';
+    final names = [
+      for (final c in categories)
+        if (audience.contains(c)) categoryNames[c]!,
+    ];
+    return names.length == 1 ? '${names.first} only' : names.join(' & ');
+  }
+
+  /// Stores [selected] categories as 'All' or a comma list.
+  static String audienceValue(Set<String> selected) =>
+      selected.length == categories.length
+      ? 'All'
+      : [for (final c in categories) if (selected.contains(c)) c].join(',');
 }

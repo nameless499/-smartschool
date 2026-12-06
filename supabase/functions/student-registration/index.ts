@@ -13,7 +13,7 @@
 //      verified Gmail as the login (already confirmed). The generated
 //      Medina email stays on the student record only.
 //
-// Both actions also take registrantType ("student" | "alumni"). Alumni must
+// Both actions also take registrantType ("student" | "alumni" | "former"). Alumni must
 // also send course and yearGraduated, and these must match the graduate
 // record. The category always comes from the record: a graduate who picks
 // "student" (or a current student who picks "alumni") is turned away.
@@ -433,8 +433,10 @@ Deno.serve(async (req) => {
       return await handleNotifyAlumniDecision(req, body);
     }
 
-    const registrantType =
-      text(body.registrantType).toLowerCase() === "alumni" ? "alumni" : "student";
+    const requestedType = text(body.registrantType).toLowerCase();
+    const registrantType = ["alumni", "former"].includes(requestedType)
+      ? requestedType
+      : "student";
     const course = text(body.course);
     const yearGraduated = text(body.yearGraduated);
     const studentId = text(body.studentId).toUpperCase();

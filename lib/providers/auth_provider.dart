@@ -44,13 +44,17 @@ class AuthProvider extends ChangeNotifier {
 
   Map<String, dynamic>? get studentStatus => _studentStatus;
 
-  /// 'Student' or 'Alumni' (null when no student record is linked).
+  /// 'Student', 'Alumni' or 'Former' (null when no student record is
+  /// linked).
   String? get studentCategory =>
       _studentStatus?['student_category']?.toString();
 
   bool get isAlumni => studentCategory == 'Alumni';
 
-  /// 'Enrolled', 'Not Enrolled' or 'Graduated'.
+  bool get isFormerStudent => studentCategory == 'Former';
+
+  /// 'Enrolled', 'Not Enrolled', 'Graduated', 'Transferred Out' or
+  /// 'Dropped'.
   String? get enrollmentStatus =>
       _studentStatus?['enrollment_status']?.toString();
 

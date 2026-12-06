@@ -163,7 +163,9 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
     );
 
     bool isActive = document?.isActive ?? true;
-    String availableTo = document?.availableTo ?? 'All';
+    final Set<String> audience = {
+      ...(document?.audience ?? DocumentType.categories.toSet()),
+    };
     bool isSaving = false;
 
     await showDialog<void>(
@@ -247,40 +249,40 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
                           _formField(category, 'Category', required: true),
                           const SizedBox(height: 14),
 
-                          // Who may request it: current students, alumni,
-                          // or both. Enforced in the database as well.
-                          DropdownButtonFormField<String>(
-                            initialValue: availableTo,
-                            decoration: InputDecoration(
-                              labelText: 'Available To',
-                              labelStyle: GoogleFonts.poppins(fontSize: 12),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
+                          // Who may request it: any combination of current
+                          // students, alumni and former students. Enforced
+                          // in the database as well.
+                          Text(
+                            'Available To',
                             style: GoogleFonts.poppins(
-                              fontSize: 13,
-                              color: darkText,
+                              fontSize: 12,
+                              color: Colors.grey.shade700,
                             ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'All',
-                                child: Text('Students & alumni'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Student',
-                                child: Text('Current students only'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Alumni',
-                                child: Text('Alumni (graduates) only'),
-                              ),
-                            ],
-                            onChanged: isSaving
-                                ? null
-                                : (value) => setDialogState(
-                                    () => availableTo = value ?? 'All',
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (final c in DocumentType.categories)
+                                FilterChip(
+                                  label: Text(
+                                    DocumentType.categoryNames[c]!,
+                                    style: GoogleFonts.poppins(fontSize: 12),
                                   ),
+                                  selected: audience.contains(c),
+                                  onSelected: isSaving
+                                      ? null
+                                      : (on) => setDialogState(() {
+                                          // At least one group must remain.
+                                          if (on) {
+                                            audience.add(c);
+                                          } else if (audience.length > 1) {
+                                            audience.remove(c);
+                                          }
+                                        }),
+                                ),
+                            ],
                           ),
                           const SizedBox(height: 14),
 
@@ -442,7 +444,10 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
                                                 .map((e) => e.trim())
                                                 .where((e) => e.isNotEmpty)
                                                 .toList(),
-                                            availableTo: availableTo,
+                                            availableTo:
+                                                DocumentType.audienceValue(
+                                                  audience,
+                                                ),
                                             createdAt:
                                                 document?.createdAt ?? now,
                                             updatedAt: now,

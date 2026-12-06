@@ -261,6 +261,14 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
                       value: 'Graduated',
                       child: Text('Graduated (Alumni)'),
                     ),
+                    DropdownMenuItem(
+                      value: 'Transferred Out',
+                      child: Text('Transferred Out (Former Student)'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'Dropped',
+                      child: Text('Dropped (Former Student)'),
+                    ),
                   ],
                   onChanged: (v) =>
                       setDialogState(() => enrollment = v ?? enrollment),
@@ -328,6 +336,116 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
         },
       );
       return 'Student status updated.';
+    });
+  }
+
+  Future<void> _chooseBulkAction() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'Update ${_selectedIds.length} selected student(s)',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.workspace_premium_rounded,
+                color: Colors.indigo,
+              ),
+              title: const Text('Mark as Graduated'),
+              subtitle: const Text('They become Alumni'),
+              onTap: () => Navigator.pop(sheetContext, 'Graduated'),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.transfer_within_a_station_rounded,
+                color: Colors.brown.shade600,
+              ),
+              title: const Text('Mark as Transferred Out'),
+              subtitle: const Text('Moved to another school (Former Student)'),
+              onTap: () => Navigator.pop(sheetContext, 'Transferred Out'),
+            ),
+            ListTile(
+              leading: Icon(
+                Icons.person_off_outlined,
+                color: Colors.brown.shade600,
+              ),
+              title: const Text('Mark as Dropped'),
+              subtitle: const Text('Stopped studying (Former Student)'),
+              onTap: () => Navigator.pop(sheetContext, 'Dropped'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+
+    if (action == null || !mounted) return;
+    if (action == 'Graduated') {
+      await _markSelectedGraduated();
+    } else {
+      await _markSelectedLeft(action);
+    }
+  }
+
+  Future<void> _markSelectedLeft(String status) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Mark ${_selectedIds.length} as $status?',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 17),
+        ),
+        content: Text(
+          'They will become Former Students. They can still sign up and '
+          'request documents for former students (e.g. Transcript of '
+          'Records, Honorable Dismissal), but not documents for current '
+          'students. If they enroll again, they become current students '
+          '(Returnee).',
+          style: GoogleFonts.poppins(fontSize: 12.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.brown.shade600,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('Mark as $status'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await _runAction(() async {
+      final result = await Supabase.instance.client.rpc(
+        'mark_students_left',
+        params: {'p_student_ids': _selectedIds.toList(), 'p_status': status},
+      );
+
+      final count = result is Map ? result['updated_count'] : null;
+
+      setState(() {
+        _selectionMode = false;
+        _selectedIds.clear();
+      });
+
+      return '${count ?? 0} student(s) marked as $status (Former Student).';
     });
   }
 
@@ -589,9 +707,9 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
           ? FloatingActionButton.extended(
               backgroundColor: _brandGreen,
               foregroundColor: Colors.white,
-              onPressed: _isWorking ? null : _markSelectedGraduated,
-              icon: const Icon(Icons.workspace_premium_rounded),
-              label: Text('Mark ${_selectedIds.length} as Graduated'),
+              onPressed: _isWorking ? null : _chooseBulkAction,
+              icon: const Icon(Icons.edit_note_rounded),
+              label: Text('Update ${_selectedIds.length} selected'),
             )
           : null,
       body: SafeArea(
@@ -677,7 +795,9 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
         PopupMenuItem(
           value: 'select',
           child: Text(
-            _selectionMode ? 'Cancel selection' : 'Select to mark graduated',
+            _selectionMode
+                ? 'Cancel selection'
+                : 'Select students (graduated / transferred / dropped)',
           ),
         ),
         const PopupMenuItem(value: 'term', child: Text('Start new term')),
@@ -801,6 +921,7 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
         Colors.orange.shade800,
       ),
       ('Alumni', _count('student_category', 'Alumni'), Colors.indigo),
+      ('Former', _count('student_category', 'Former'), Colors.brown),
       ('Regular', _count('academic_standing', 'Regular'), Colors.teal),
       ('Irregular', _count('academic_standing', 'Irregular'), Colors.red),
     ];
@@ -847,6 +968,7 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
       ('All', 'All'),
       ('Student', 'Current Students'),
       ('Alumni', 'Alumni'),
+      ('Former', 'Former Students'),
     ];
 
     return Wrap(
@@ -959,6 +1081,8 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
           'Enrolled',
           'Not Enrolled',
           'Graduated',
+          'Transferred Out',
+          'Dropped',
         ], (v) => _enrollment = v),
         dropdown('Enrollee Type', _enrolleeType, const [
           'All',
@@ -1202,6 +1326,7 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
     final color = switch (status) {
       'Graduated' => Colors.indigo,
       'Not Enrolled' => Colors.orange.shade800,
+      'Transferred Out' || 'Dropped' => Colors.brown,
       _ => _brandGreen,
     };
     return _chip(status == 'Graduated' ? 'Alumni' : status, color);

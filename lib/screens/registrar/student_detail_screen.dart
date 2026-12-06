@@ -28,9 +28,11 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
     final name = _student['full_name'] ?? 'Unknown Student';
     final enrollmentStatus =
         _student['enrollment_status'] ?? _student['status'] ?? 'Enrolled';
-    final status = enrollmentStatus == 'Graduated'
-        ? 'Alumni'
-        : enrollmentStatus;
+    final status = switch (enrollmentStatus) {
+      'Graduated' => 'Alumni',
+      'Transferred Out' || 'Dropped' => 'Former Student ($enrollmentStatus)',
+      _ => enrollmentStatus,
+    };
     final isDesktop = MediaQuery.of(context).size.width > 800;
 
     return Scaffold(
@@ -172,7 +174,15 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
                     _buildRow('Semester', _student['semester']),
                     _buildRow('School Year', _student['school_year']),
                     _buildRow('Date Enrolled', _student['date_enrolled']),
-                    _buildRow('Category', _student['student_category']),
+                    _buildRow(
+                      'Category',
+                      const {
+                            'Student': 'Current Student',
+                            'Alumni': 'Alumni',
+                            'Former': 'Former Student',
+                          }[_student['student_category']] ??
+                          _student['student_category'],
+                    ),
                     _buildRow('Enrollment Status', enrollmentStatus),
                     _buildRow(
                       'Academic Standing',

@@ -777,12 +777,15 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
   Widget _buildCategoryBanner() {
     final isAlumni = _studentCategory == 'Alumni';
+    final isFormer = _studentCategory == 'Former';
     final isUnknown = _studentCategory == null;
 
     final title = isUnknown
         ? 'Student record not linked'
         : isAlumni
         ? 'You are requesting as an Alumnus/Alumna'
+        : isFormer
+        ? 'You are requesting as a Former Student'
         : 'You are requesting as a Current Student';
 
     final message = isUnknown
@@ -791,6 +794,10 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
         : isAlumni
         ? 'Documents for graduates are available to you. Documents for '
               'current students only are hidden.'
+        : isFormer
+        ? 'Documents for former students (e.g. Transcript of Records, '
+              'Honorable Dismissal) are available to you. Documents for '
+              'current students or graduates only are hidden.'
         : 'Documents for alumni (graduates) only are hidden until the '
               'Registrar records your graduation.';
 

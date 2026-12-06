@@ -30,14 +30,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _codeController = TextEditingController();
   final _yearGraduatedController = TextEditingController();
 
-  // 'student' or 'alumni'. The server checks this against the record, so a
-  // graduate cannot sign up as a current student (or the other way round).
+  // 'student', 'alumni' or 'former'. The server checks this against the
+  // record, so e.g. a graduate cannot sign up as a current student.
   String _registrantType = 'student';
   String? _course;
   List<String> _courses = [];
   bool _coursesLoading = false;
 
   bool get _isAlumni => _registrantType == 'alumni';
+  bool get _isFormer => _registrantType == 'former';
   bool _privacyConsent = false;
 
   bool _obscurePassword = true;
@@ -477,6 +478,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       Text(
                         _isAlumni
                             ? 'Create Alumni Account'
+                            : _isFormer
+                            ? 'Create Former Student Account'
                             : 'Create Student Account',
                         style: GoogleFonts.poppins(
                           fontSize: 23,
@@ -491,6 +494,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       Text(
                         _isAlumni
                             ? 'Register using the details on your Medina graduate record.'
+                            : _isFormer
+                            ? 'For students who left Medina without graduating (transferred or stopped).'
                             : 'Register using your official Medina student information.',
                         style: GoogleFonts.poppins(
                           fontSize: 12,
@@ -616,7 +621,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           FilteringTextInputFormatter.allow(RegExp(r'[0-9-]')),
                           LengthLimitingTextInputFormatter(12),
                         ],
-                        helperText: _isAlumni
+                        helperText: _isAlumni || _isFormer
                             ? 'The Student ID you had while studying at Medina.'
                             : 'Enter it exactly as shown on your school ID.',
                         validator: (value) {
@@ -935,21 +940,44 @@ class _RegisterScreenState extends State<RegisterScreen> {
   // STUDENT / ALUMNI CHOICE
   // =========================================================
 
+  static const _typeDescriptions = {
+    'student': 'I am currently studying at Medina (enrolled or on a break).',
+    'alumni': 'I graduated from Medina.',
+    'former': 'I studied at Medina but did not graduate (transferred to '
+        'another school or stopped studying).',
+  };
+
   Widget _buildRegistrantTypePicker() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildRegistrantTypeButtons(),
+        const SizedBox(height: 8),
+        Text(
+          _typeDescriptions[_registrantType]!,
+          style: GoogleFonts.poppins(
+            fontSize: 11,
+            color: Colors.grey.shade700,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRegistrantTypeButtons() {
     return SegmentedButton<String>(
       segments: [
         ButtonSegment(
           value: 'student',
-          icon: const Icon(Icons.school_outlined, size: 18),
-          label: Text(
-            'Current student',
-            style: GoogleFonts.poppins(fontSize: 12),
-          ),
+          label: Text('Student', style: GoogleFonts.poppins(fontSize: 12)),
         ),
         ButtonSegment(
           value: 'alumni',
-          icon: const Icon(Icons.workspace_premium_outlined, size: 18),
           label: Text('Alumni', style: GoogleFonts.poppins(fontSize: 12)),
+        ),
+        ButtonSegment(
+          value: 'former',
+          label: Text('Former', style: GoogleFonts.poppins(fontSize: 12)),
         ),
       ],
       selected: {_registrantType},
