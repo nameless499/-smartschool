@@ -674,6 +674,24 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
   bool _changed = false;
   String? _done;
 
+  /// Student IDs ticked on the current tab. Only these are added or marked.
+  final Set<String> _selected = {};
+
+  List<_Grad> _selectedIn(List<_Grad> shown) =>
+      shown.where((s) => _selected.contains(s.studentId)).toList();
+
+  void _toggle(_Grad s) => setState(() {
+    if (!_selected.remove(s.studentId)) _selected.add(s.studentId);
+  });
+
+  void _toggleAll(List<_Grad> shown) => setState(() {
+    if (shown.every((s) => _selected.contains(s.studentId))) {
+      _selected.clear();
+    } else {
+      _selected.addAll(shown.map((s) => s.studentId));
+    }
+  });
+
   /// Enrolled 4th-year students with a form for this term.
   List<_Grad> get _fourthYear =>
       widget.students.where((s) => s.isFourthYear && s.hasForm).toList()
@@ -833,6 +851,7 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
       setState(() {
         _changed = true;
         _done = message;
+        _selected.clear();
       });
     } catch (e) {
       if (!mounted) return;
@@ -864,24 +883,30 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
 
     if (_onGraduatingTab) {
       shown = graduating;
+    } else {
+      shown = fourth;
+    }
+    final picked = _selectedIn(shown);
+    final allPicked = shown.isNotEmpty && picked.length == shown.length;
+
+    if (_onGraduatingTab) {
       hint =
-          'These students will graduate. Marking them Graduated makes them '
-          'Alumni right away.';
+          'Tick the students who will graduate. Marking them Graduated makes '
+          'them Alumni right away.';
       empty = 'No graduating students left. They are now Alumni.';
       note = _schoolYearOngoing
           ? 'School year ongoing · available from $_opensLabel.'
-          : 'Graduated students sign in as Alumni.';
-      actionLabel = 'Mark ${shown.length} as Graduated';
-      action = shown.isEmpty ? null : () => _markGraduated(shown);
+          : '${picked.length} of ${shown.length} selected.';
+      actionLabel = 'Mark ${picked.length} as Graduated';
+      action = picked.isEmpty ? null : () => _markGraduated(picked);
     } else {
-      shown = fourth;
       hint =
           'Enrolled 4th-year students with an enrollment form for '
-          '${widget.term ?? 'this semester'}.';
+          '${widget.term ?? 'this semester'}. Tick the ones to add.';
       empty = 'No 4th-year students left to add.';
-      note = 'Everyone in this list will be added.';
-      actionLabel = 'Add ${shown.length} to Graduating';
-      action = shown.isEmpty ? null : () => _addToGraduating(shown);
+      note = '${picked.length} of ${shown.length} selected.';
+      actionLabel = 'Add ${picked.length} to Graduating';
+      action = picked.isEmpty ? null : () => _addToGraduating(picked);
     }
 
     _page = PaginationBar.clampPage(_page, shown.length);
@@ -937,6 +962,7 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
                       _onGraduatingTab = false;
                       _done = null;
                       _page = 0;
+                      _selected.clear();
                     });
                   }),
                   _tab('Graduating', graduating.length, _onGraduatingTab, () {
@@ -944,6 +970,7 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
                       _onGraduatingTab = true;
                       _done = null;
                       _page = 0;
+                      _selected.clear();
                     });
                   }),
                 ],
@@ -1031,7 +1058,36 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
                         ),
                       ),
                     )
-                  else
+                  else ...[
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _busy ? null : () => _toggleAll(shown),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(2, 0, 8, 6),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              value: allPicked
+                                  ? true
+                                  : (picked.isEmpty ? false : null),
+                              tristate: true,
+                              activeColor: _green,
+                              onChanged: _busy
+                                  ? null
+                                  : (_) => _toggleAll(shown),
+                            ),
+                            Text(
+                              'Select all (${shown.length})',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: _greenDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                     for (var i = 0; i < pageRows.length; i++)
                       _FadeIn(
                         key: ValueKey(
@@ -1041,6 +1097,7 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
                         index: i,
                         child: _candidateTile(pageRows[i]),
                       ),
+                  ],
                 ],
               ),
             ),
@@ -1152,43 +1209,63 @@ class _ImportGraduatesDialogState extends State<_ImportGraduatesDialog> {
       extra = 'Enrolled · form on file';
     }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _line),
+    final ticked = _selected.contains(s.studentId);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: ticked ? const Color(0xFFF1F8F3) : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: ticked ? _green : _line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _busy ? null : () => _toggle(s),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(2, 10, 14, 10),
+            child: _candidateRow(s, chip, extra, ticked),
+          ),
+        ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  s.displayName,
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
+    );
+  }
+
+  Widget _candidateRow(_Grad s, Widget chip, String? extra, bool ticked) {
+    return Row(
+      children: [
+        Checkbox(
+          value: ticked,
+          activeColor: _green,
+          onChanged: _busy ? null : (_) => _toggle(s),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.displayName,
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
                 ),
+              ),
+              Text(
+                '${s.studentId}${s.course.isEmpty ? '' : ' · ${s.course}'}'
+                ' · 4th Year',
+                style: GoogleFonts.poppins(fontSize: 12, color: _muted),
+              ),
+              if (extra != null)
                 Text(
-                  '${s.studentId}${s.course.isEmpty ? '' : ' · ${s.course}'}'
-                  ' · 4th Year',
+                  extra,
                   style: GoogleFonts.poppins(fontSize: 12, color: _muted),
                 ),
-                if (extra != null)
-                  Text(
-                    extra,
-                    style: GoogleFonts.poppins(fontSize: 12, color: _muted),
-                  ),
-              ],
-            ),
+            ],
           ),
-          const SizedBox(width: 10),
-          chip,
-        ],
-      ),
+        ),
+        const SizedBox(width: 10),
+        chip,
+      ],
     );
   }
 }
