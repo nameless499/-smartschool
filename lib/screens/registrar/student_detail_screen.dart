@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../services/student_account_service.dart';
 
 class StudentDetailScreen extends StatefulWidget {
   final Map<String, dynamic> student;
@@ -16,6 +19,12 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
   static const Color _brandGreen = Color(0xFF006633);
   static const Color _brandGreenDark = Color(0xFF004D26);
   static const Color _bgColor = Color(0xFFF3F7F5);
+
+  static final RegExp _emailPattern = RegExp(
+    r'^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$',
+  );
+
+  bool _savingEmail = false;
 
   @override
   void initState() {
@@ -384,8 +393,166 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
             ),
           ),
         ),
+      Padding(
+        padding: const EdgeInsets.only(left: 122, bottom: 4),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _savingEmail
+                ? null
+                : () => _editEmail(systemMade ? '' : onRecord),
+            icon: _savingEmail
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.edit_outlined, size: 18),
+            label: Text(onRecord.isEmpty ? 'Add email' : 'Edit email'),
+            style: TextButton.styleFrom(foregroundColor: _brandGreen),
+          ),
+        ),
+      ),
       _buildRow('Username (login)', _student['username']),
     ];
+  }
+
+  /// The Registrar types the student's own email (e.g. at the counter),
+  /// and can send the login details to it straight away.
+  Future<void> _editEmail(String current) async {
+    final controller = TextEditingController(text: current);
+    final formKey = GlobalKey<FormState>();
+    var sendNow = true;
+
+    final result = await showDialog<(String, bool)>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text(
+            'Email on record',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+          ),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  "Login details and password reset codes go here. Use the "
+                  "student's own email; a shared family email is OK.",
+                  style: GoogleFonts.poppins(
+                    fontSize: 12.5,
+                    color: Colors.grey.shade700,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: 'Email',
+                    hintText: 'name@gmail.com',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  validator: (v) =>
+                      _emailPattern.hasMatch(v?.trim().toLowerCase() ?? '')
+                      ? null
+                      : 'Enter a valid email',
+                ),
+                const SizedBox(height: 6),
+                CheckboxListTile(
+                  value: sendNow,
+                  onChanged: (v) => setDialogState(() => sendNow = v ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  activeColor: _brandGreen,
+                  title: Text(
+                    'Send the login details to this email now',
+                    style: GoogleFonts.poppins(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _brandGreen),
+              onPressed: () {
+                if (!formKey.currentState!.validate()) return;
+                Navigator.pop(dialogContext, (
+                  controller.text.trim().toLowerCase(),
+                  sendNow,
+                ));
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == null || !mounted) return;
+    final (email, send) = result;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _savingEmail = true);
+
+    try {
+      final saved = await Supabase.instance.client
+          .from('students')
+          .update({
+            'personal_email': email,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          })
+          .eq('id', _student['id'])
+          .select('id');
+      if ((saved as List).isEmpty) {
+        throw Exception('Only the Registrar can change this record.');
+      }
+      if (mounted) setState(() => _student['personal_email'] = email);
+
+      var message = 'Email on record saved.';
+      if (send) {
+        try {
+          final results = await StudentAccountService().sendDetails([
+            _student['id'].toString(),
+          ]);
+          final r = results.isEmpty ? null : results.first;
+          message = switch (r?.status) {
+            'sent' => 'Saved. Login details sent to $email.',
+            'skipped' => 'Saved. Login details not sent: ${r?.reason}.',
+            _ =>
+              'Saved, but the login details could not be sent'
+                  '${r?.reason == null ? '' : ': ${r!.reason}'}.',
+          };
+        } catch (e) {
+          message =
+              'Saved, but the login details could not be sent: '
+              '${e.toString().replaceFirst('Exception: ', '')}';
+        }
+      }
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not save: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _savingEmail = false);
+    }
   }
 
   Widget _buildRow(String label, dynamic value) {
