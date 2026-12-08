@@ -5,6 +5,9 @@ class ProfileModel {
   final String role;
   final String? studentId;
   final String? avatarUrl; // ✅ Added
+
+  /// The student's own email on record (login details are sent there).
+  final String? personalEmail;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -15,6 +18,7 @@ class ProfileModel {
     required this.role,
     this.studentId,
     this.avatarUrl,
+    this.personalEmail,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -27,6 +31,7 @@ class ProfileModel {
       role: json['role'] as String,
       studentId: json['student_id'] as String?,
       avatarUrl: json['avatar_url'] as String?, // ✅ Parse it
+      personalEmail: json['personal_email'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
     );

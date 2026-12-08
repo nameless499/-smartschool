@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../config/constants.dart';
 import '../../providers/auth_provider.dart';
 import '../../routes/app_routes.dart';
 
@@ -55,7 +56,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (rawError.contains('Invalid login credentials') ||
         rawError.contains('invalid_credentials')) {
-      return 'Invalid email or password. Please try again.';
+      return 'Wrong username or password. Please try again.';
     }
 
     if (rawError.contains('Email not confirmed')) {
@@ -170,13 +171,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       TextFormField(
                         controller: _emailController,
                         style: GoogleFonts.poppins(fontSize: 14),
-                        keyboardType: TextInputType.emailAddress,
+                        keyboardType: TextInputType.visiblePassword,
+                        autocorrect: false,
+                        enableSuggestions: false,
                         textInputAction: TextInputAction.next,
                         decoration: InputDecoration(
-                          labelText: 'Email Address',
-                          hintText: 'Students: your registered Gmail',
+                          labelText: 'Username',
+                          hintText: 'e.g. alr20230418 (staff: your email)',
                           prefixIcon: const Icon(
-                            Icons.email_outlined,
+                            Icons.person_outline_rounded,
                             size: 20,
                           ),
                           filled: true,
@@ -205,14 +208,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Please enter your email address.';
+                          final v = value?.trim().toLowerCase() ?? '';
+                          if (v.isEmpty) {
+                            return 'Please enter your username.';
                           }
 
-                          if (!RegExp(
-                            r'^[\w.+-]+@([\w-]+\.)+[\w-]{2,}$',
-                          ).hasMatch(value.trim())) {
-                            return 'Please enter a valid email address.';
+                          if (v.contains('@')
+                              ? !RegExp(
+                                  r'^[\w.+-]+@([\w-]+\.)+[\w-]{2,}$',
+                                ).hasMatch(v)
+                              : !AppConstants.usernamePattern.hasMatch(v)) {
+                            return 'Use the username from your email, '
+                                'e.g. alr20230418.';
                           }
 
                           return null;
@@ -381,36 +388,37 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       const SizedBox(height: 24),
 
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 4,
-                        children: [
-                          Text(
-                            "Don't have an account?",
-                            style: GoogleFonts.poppins(
-                              fontSize: 13,
-                              color: Colors.grey.shade600,
-                            ),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3F7F5),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          'No login details yet? Your account is made by the '
+                          "Registrar's Office. Ask them to send your username "
+                          'and temporary password to your email.',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            height: 1.5,
+                            color: Colors.grey.shade700,
                           ),
-                          TextButton(
-                            onPressed: () {
-                              context.push(AppRoutes.register);
-                            },
-                            style: TextButton.styleFrom(
-                              foregroundColor: _brandGreen,
-                              padding: EdgeInsets.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: Text(
-                              'Sign Up',
-                              style: GoogleFonts.poppins(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => context.push(AppRoutes.alumniRequest),
+                        style: TextButton.styleFrom(
+                          foregroundColor: _brandGreen,
+                        ),
+                        child: Text(
+                          'Graduated but not in our records?',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
                           ),
-                        ],
+                        ),
                       ),
                     ],
                   ),

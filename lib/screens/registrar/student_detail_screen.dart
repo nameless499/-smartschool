@@ -178,6 +178,7 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
                       'Category',
                       const {
                             'Student': 'Current Student',
+                            'Inactive': 'Inactive Student',
                             'Alumni': 'Alumni',
                             'Former': 'Former Student',
                           }[_student['student_category']] ??

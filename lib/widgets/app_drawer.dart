@@ -277,6 +277,18 @@ class _AppDrawerState extends State<AppDrawer> {
 
               // ACCOUNT MENU
               if (role == 'registrar' || role == 'admin') ...[
+                _sectionLabel('ACCOUNTS'),
+
+                _item(
+                  icon: Icons.key_rounded,
+                  label: 'Student Accounts',
+                  active: currentPath == AppRoutes.studentAccounts,
+                  onTap: () {
+                    _closeDrawerIfNeeded(context);
+                    context.go(AppRoutes.studentAccounts);
+                  },
+                ),
+
                 _sectionLabel('ALUMNI'),
 
                 _item(

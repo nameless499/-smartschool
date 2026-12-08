@@ -905,15 +905,15 @@ class _ExtractedDataScreenState extends State<ExtractedDataScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Sign-up email: ${_parsedData.email}',
+                'Email for login details: ${_parsedData.email}',
                 style: const TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 8),
               Text(
                 profileLinked
                     ? 'An existing student account was linked.'
-                    : 'The student can now sign up in the app using this '
-                          'email.',
+                    : 'The account is ready. Send the login details from '
+                          'Student Accounts.',
                 style: const TextStyle(fontSize: 12),
               ),
             ],

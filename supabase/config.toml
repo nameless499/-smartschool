@@ -445,10 +445,17 @@ entrypoint = "./functions/paymongo-webhook/index.ts"
 
 [functions.student-registration]
 enabled = true
-# Called before the student has an account, so there is no user JWT.
-# The function does its own checks with the service role.
+# Alumni requests (sent before the person has an account, so no user
+# JWT). Sign-up is closed; older app versions are told so.
 verify_jwt = false
 entrypoint = "./functions/student-registration/index.ts"
+
+[functions.student-accounts]
+enabled = true
+# "forgot" is called before the student is signed in, so there is no
+# user JWT. The function checks the caller itself for every other action.
+verify_jwt = false
+entrypoint = "./functions/student-accounts/index.ts"
 
 [functions.enrollment-ai-scanner]
 enabled = true

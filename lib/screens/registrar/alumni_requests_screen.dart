@@ -8,7 +8,8 @@ import '../../widgets/staff_page_scaffold.dart';
 
 /// Registrar reviews alumni verification requests from graduates who are
 /// not in the records. Approving adds (or updates) the graduate record, so
-/// the alumnus can sign up as Alumni. The alumnus is emailed the decision.
+/// the Registrar sends the login details from Student Accounts. The alumnus
+/// is emailed the decision.
 class AlumniRequestsScreen extends StatefulWidget {
   const AlumniRequestsScreen({super.key});
 

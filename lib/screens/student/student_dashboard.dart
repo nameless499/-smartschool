@@ -11,6 +11,7 @@ import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
 import '../../routes/app_routes.dart';
 import '../../widgets/notification_bell.dart';
+import '../../widgets/temporary_password_banner.dart';
 import '../../widgets/student_bottom_nav_bar.dart';
 import '../chatbot/floating_chatbot.dart';
 import '../../widgets/load_when_profile_ready.dart';
@@ -296,7 +297,39 @@ class _StudentDashboardState extends State<StudentDashboard>
                             ),
 
                             const SizedBox(height: 4),
-                            const SizedBox(height: 32),
+                            const SizedBox(height: 24),
+
+                            if (context
+                                .watch<AuthProvider>()
+                                .usesTemporaryPassword) ...[
+                              const TemporaryPasswordBanner(),
+                              const SizedBox(height: 20),
+                            ] else
+                              const SizedBox(height: 8),
+
+                            if (context.watch<AuthProvider>().isInactive) ...[
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE6EEF6),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Text(
+                                  'Not enrolled this semester: no enrollment '
+                                  'form is on file yet. You can still request '
+                                  'documents such as your Transcript of '
+                                  'Records. When your form is scanned, you '
+                                  'become a Current Student again.',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12.5,
+                                    height: 1.5,
+                                    color: const Color(0xFF2E4A66),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                            ],
 
                             // QUICK STATS
                             Row(

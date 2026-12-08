@@ -157,7 +157,7 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
       return;
     }
 
-    final totalAmount = _selectedType!.basePrice * quantity;
+    final totalAmount = _selectedType!.priceFor(quantity);
 
     final requestNumber = DocumentRequestRepository.generateRequestNumber();
 
@@ -814,6 +814,7 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
   Widget _buildCategoryBanner() {
     final isAlumni = _studentCategory == 'Alumni';
     final isFormer = _studentCategory == 'Former';
+    final isInactive = _studentCategory == 'Inactive';
     final isUnknown = _studentCategory == null;
 
     final title = isUnknown
@@ -822,6 +823,8 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
         ? 'You are requesting as an Alumnus/Alumna'
         : isFormer
         ? 'You are requesting as a Former Student'
+        : isInactive
+        ? 'You are requesting as an Inactive Student'
         : 'You are requesting as a Current Student';
 
     final message = isUnknown
@@ -834,6 +837,11 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
         ? 'Documents for former students (e.g. Transcript of Records, '
               'Honorable Dismissal) are available to you. Documents for '
               'current students or graduates only are hidden.'
+        : isInactive
+        ? 'No enrollment form for this semester is on file yet, so '
+              'documents for enrolled students (e.g. Certificate of '
+              'Enrollment) are hidden. When your form is scanned, you become '
+              'a Current Student again.'
         : 'Documents for alumni (graduates) only are hidden until the '
               'Registrar records your graduation.';
 
@@ -910,7 +918,7 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
     final quantity = int.tryParse(_quantityController.text) ?? 1;
 
-    final totalAmount = (_selectedType?.basePrice ?? 0) * quantity;
+    final totalAmount = _selectedType?.priceFor(quantity) ?? 0;
 
     return Scaffold(
       backgroundColor: _background,

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/temporary_password_banner.dart';
 import '../../routes/app_routes.dart';
 
 class StudentProfileScreen extends StatefulWidget {
@@ -132,7 +133,9 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = context.watch<AuthProvider>().profile;
+    final auth = context.watch<AuthProvider>();
+    final profile = auth.profile;
+    final username = auth.username;
     final isDesktop = MediaQuery.of(context).size.width > 800;
 
     return Scaffold(
@@ -310,11 +313,23 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                               const SizedBox(height: 16),
 
                               // 3. INFO ROWS
-                              _buildInfoRow(
-                                Icons.email_outlined,
-                                'Email Address',
-                                profile.email,
-                              ),
+                              if (username != null) ...[
+                                _buildInfoRow(
+                                  Icons.person_outline_rounded,
+                                  'Username (login)',
+                                  username,
+                                ),
+                                _buildInfoRow(
+                                  Icons.email_outlined,
+                                  'Email on record',
+                                  profile.personalEmail ?? 'None',
+                                ),
+                              ] else
+                                _buildInfoRow(
+                                  Icons.email_outlined,
+                                  'Email (login)',
+                                  profile.email,
+                                ),
                               _buildInfoRow(
                                 Icons.badge_outlined,
                                 'Student ID',
@@ -330,6 +345,37 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                         ),
 
                         const SizedBox(height: 24),
+
+                        if (auth.usesTemporaryPassword) ...[
+                          const TemporaryPasswordBanner(),
+                          const SizedBox(height: 12),
+                        ],
+                        SizedBox(
+                          width: double.infinity,
+                          height: 56,
+                          child: ElevatedButton.icon(
+                            onPressed: () => context.push(
+                              '${AppRoutes.changePassword}?mode=change',
+                            ),
+                            icon: const Icon(Icons.lock_reset_rounded),
+                            label: Text(
+                              'Change Password',
+                              style: GoogleFonts.poppins(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _brandGreen,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
 
                         // 👇 LOGOUT BUTTON
                         SizedBox(

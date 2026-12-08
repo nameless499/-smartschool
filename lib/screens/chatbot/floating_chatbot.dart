@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -6,8 +7,13 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import '../../providers/auth_provider.dart';
+import '../../models/document_request.dart';
 import '../../models/student_model.dart';
+import '../../repositories/document_request_repository.dart';
+import '../../routes/app_routes.dart';
+import '../../services/chat_assistant.dart';
 import '../../services/chatbot_service.dart';
+import '../../widgets/payment_dialog.dart';
 
 class FloatingChatbot extends StatefulWidget {
   const FloatingChatbot({super.key});
@@ -22,7 +28,14 @@ class _FloatingChatbotState extends State<FloatingChatbot>
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  final List<Map<String, String>> _messages = [];
+  final List<_ChatMessage> _messages = [];
+
+  final DocumentRequestRepository _requestRepository =
+      DocumentRequestRepository();
+
+  /// Answers document, fee, payment and tracking questions from the
+  /// student's records. Null until those records are loaded.
+  ChatAssistant? _assistant;
 
   List<Map<String, dynamic>> _conversations = [];
 
@@ -86,6 +99,7 @@ class _FloatingChatbotState extends State<FloatingChatbot>
 
     _showWelcomeMessage();
     _loadConversations();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAssistant());
 
     _animationController = AnimationController(
       vsync: this,
@@ -127,11 +141,72 @@ class _FloatingChatbotState extends State<FloatingChatbot>
 
   void _showWelcomeMessage() {
     _messages.clear();
+    _assistant?.draft = null;
 
-    _messages.add({
-      'role': 'assistant',
-      'content': 'Hello! I\'m SmartSchool Assistant. How can I help you today?',
-    });
+    final welcome = _assistant?.welcome();
+
+    _messages.add(
+      welcome == null
+          ? const _ChatMessage.bot(
+              'Hello! I\'m SmartSchool Assistant. How can I help you today?',
+            )
+          : _ChatMessage.fromReply(welcome),
+    );
+  }
+
+  // ============================================================
+  // STUDENT RECORDS FOR THE ASSISTANT
+  // ============================================================
+
+  Future<void> _loadAssistant() async {
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+
+    try {
+      if (auth.studentStatus == null) await auth.refreshStudentStatus();
+
+      final types = await _requestRepository.getDocumentTypes();
+      final email = auth.profile?.email;
+      final requests = email == null
+          ? <DocumentRequest>[]
+          : await _requestRepository.getStudentRequests(email);
+
+      if (!mounted) return;
+
+      setState(() {
+        _assistant = ChatAssistant(
+          student: ChatStudent.fromStatus(
+            auth.studentStatus,
+            auth.profile?.fullName ?? '',
+          ),
+          types: types,
+          requests: requests,
+        );
+
+        // Swap the plain greeting for the personal one if the student
+        // has not started chatting yet.
+        if (_conversationId == null &&
+            _messages.length == 1 &&
+            !_messages.first.isUser) {
+          _showWelcomeMessage();
+        }
+      });
+    } catch (e) {
+      // The chat still works; questions go to the AI only.
+      debugPrint('Chat assistant load error: $e');
+    }
+  }
+
+  Future<void> _refreshRequests() async {
+    final assistant = _assistant;
+    final email = context.read<AuthProvider>().profile?.email;
+    if (assistant == null || email == null) return;
+
+    try {
+      assistant.requests = await _requestRepository.getStudentRequests(email);
+    } catch (e) {
+      debugPrint('Chat requests refresh error: $e');
+    }
   }
 
   // ============================================================
@@ -279,17 +354,20 @@ class _FloatingChatbotState extends State<FloatingChatbot>
 
       if (!mounted) return;
 
-      final loadedMessages = <Map<String, String>>[];
+      final loadedMessages = <_ChatMessage>[];
 
       for (final item in response) {
-        loadedMessages.add({
-          'role': item['role'] as String,
-          'content': item['content'] as String,
-        });
+        loadedMessages.add(
+          _ChatMessage(
+            role: item['role'] as String,
+            content: item['content'] as String,
+          ),
+        );
       }
 
       setState(() {
         _conversationId = id;
+        _assistant?.draft = null;
 
         _messages
           ..clear()
@@ -388,65 +466,63 @@ class _FloatingChatbotState extends State<FloatingChatbot>
 
     if (text.isEmpty || _isLoading) return;
 
+    _messageController.clear();
+
+    final assistant = _assistant;
+
+    await _runTurn(
+      text,
+      () async => assistant == null
+          ? ChatOutcome(null, effect: ChatEffect.askAi, question: text)
+          : assistant.reply(text),
+    );
+  }
+
+  Future<void> _onChipTap(ChatChip chip) async {
+    final assistant = _assistant;
+
+    if (_isLoading || assistant == null) return;
+
+    await _runTurn(chip.label, () async => assistant.act(chip.action));
+  }
+
+  /// Shows the student's message, works out the answer and shows it.
+  Future<void> _runTurn(
+    String userText,
+    Future<ChatOutcome> Function() decide,
+  ) async {
     if (_userId == null) {
       _showSnackBar('Please log in to use chat history.');
       return;
     }
 
     setState(() {
-      _messages.add({'role': 'user', 'content': text});
-
-      _messageController.clear();
+      _messages.add(_ChatMessage.user(userText));
       _isLoading = true;
     });
 
     _scrollToBottom();
 
-    String? activeConversationId;
-
     try {
-      activeConversationId = _conversationId ?? await _createConversation(text);
+      final conversationId =
+          _conversationId ?? await _createConversation(userText);
 
       // Save student message.
-      await _saveMessage(activeConversationId, 'user', text);
+      await _saveMessage(conversationId, 'user', userText);
 
-      if (!mounted) return;
-
-      final authProvider = context.read<AuthProvider>();
-      final verified = authProvider.verifiedStudent;
-
-      Student? student;
-
-      if (verified != null) {
-        student = Student(
-          id: verified['id'] as String? ?? '',
-          studentId: verified['student_id'] as String? ?? '',
-          fullName: verified['full_name'] as String? ?? '',
-          course: verified['course'] as String? ?? '',
-          yearLevel: verified['year_level'] as String? ?? '',
-          semester: verified['semester'] as String? ?? '1st Semester',
-          schoolYear: verified['school_year'] as String? ?? '2026-2027',
-          status: verified['status'] as String? ?? 'Enrolled',
-          email: verified['email'] as String?,
-          createdAt: DateTime.now(),
-          updatedAt: DateTime.now(),
-        );
-      }
-
-      final chatbotService = ChatbotService();
-
-      final response = await chatbotService.generateResponse(text, student);
+      final reply = await _carryOut(await decide());
 
       if (!mounted) return;
 
       // Save assistant response.
-      await _saveMessage(activeConversationId, 'assistant', response);
+      if (reply != null) {
+        await _saveMessage(conversationId, 'assistant', reply.content);
+      }
 
       if (!mounted) return;
 
       setState(() {
-        _messages.add({'role': 'assistant', 'content': response});
-
+        if (reply != null) _messages.add(reply);
         _isLoading = false;
       });
 
@@ -457,16 +533,148 @@ class _FloatingChatbotState extends State<FloatingChatbot>
       if (!mounted) return;
 
       setState(() {
-        _messages.add({
-          'role': 'assistant',
-          'content': 'Sorry, I encountered an error. Please try again.',
-        });
+        _messages.add(
+          const _ChatMessage.bot(
+            'Sorry, I encountered an error. Please try again.',
+          ),
+        );
 
         _isLoading = false;
       });
 
       _scrollToBottom();
     }
+  }
+
+  /// Does what the assistant decided and returns the message to show.
+  Future<_ChatMessage?> _carryOut(ChatOutcome outcome) async {
+    final assistant = _assistant;
+
+    switch (outcome.effect) {
+      case ChatEffect.none:
+        final reply = outcome.reply;
+        return reply == null ? null : _ChatMessage.fromReply(reply);
+
+      case ChatEffect.askAi:
+        final answer = await ChatbotService().generateResponse(
+          outcome.question ?? '',
+          _studentForAi(),
+          context: assistant?.aiContext(),
+        );
+        return _ChatMessage.bot(
+          answer,
+          chips: assistant?.afterAiChips ?? const [],
+        );
+
+      case ChatEffect.submitRequest:
+        return _ChatMessage.fromReply(
+          await _submitDraft(assistant!, outcome.draft!),
+        );
+
+      case ChatEffect.pay:
+        return _ChatMessage.fromReply(
+          await _payFor(assistant!, outcome.requestId!),
+        );
+
+      case ChatEffect.openRequests:
+        _openMyRequests();
+        return null;
+    }
+  }
+
+  Student? _studentForAi() {
+    final verified = context.read<AuthProvider>().verifiedStudent;
+
+    if (verified == null) return null;
+
+    return Student(
+      id: verified['id'] as String? ?? '',
+      studentId: verified['student_id'] as String? ?? '',
+      fullName: verified['full_name'] as String? ?? '',
+      course: verified['course'] as String? ?? '',
+      yearLevel: verified['year_level'] as String? ?? '',
+      semester: verified['semester'] as String? ?? '1st Semester',
+      schoolYear: verified['school_year'] as String? ?? '2026-2027',
+      status: verified['status'] as String? ?? 'Enrolled',
+      email: verified['email'] as String?,
+      createdAt: DateTime.now(),
+      updatedAt: DateTime.now(),
+    );
+  }
+
+  /// Files the request the student confirmed in the chat. The database
+  /// sets the price, status and request number itself.
+  Future<BotReply> _submitDraft(
+    ChatAssistant assistant,
+    RequestDraft draft,
+  ) async {
+    final profile = context.read<AuthProvider>().profile;
+
+    if (profile == null) {
+      return assistant.submitFailed('Please log in again.');
+    }
+
+    final type = draft.type;
+    final now = DateTime.now();
+
+    try {
+      final saved = await _requestRepository.createRequest(
+        DocumentRequest(
+          id: '',
+          requestNumber: DocumentRequestRepository.generateRequestNumber(),
+          studentId: profile.studentId,
+          studentName: profile.fullName,
+          studentEmail: profile.email,
+          documentTypeId: type.id,
+          documentName: type.name,
+          quantity: draft.copies,
+          unitPrice: type.basePrice,
+          totalAmount: draft.total,
+          purpose: draft.purpose,
+          status: 'Pending',
+          paymentStatus: 'Unpaid',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+
+      return assistant.submitted(saved, type);
+    } on PostgrestException catch (e) {
+      return assistant.submitFailed(e.message);
+    } catch (e) {
+      debugPrint('Chat request error: $e');
+      return assistant.submitFailed(
+        'Could not save your request. Please try again.',
+      );
+    }
+  }
+
+  /// Opens the usual payment window for one of the student's requests.
+  Future<BotReply> _payFor(ChatAssistant assistant, String requestId) async {
+    final request = await _requestRepository.getRequestById(requestId);
+
+    if (!mounted) return assistant.payDone(sent: false);
+
+    if (request == null || !ChatAssistant.needsPayment(request)) {
+      await _refreshRequests();
+      return BotReply(
+        lines: const ['This request has no payment due right now.'],
+        chips: assistant.menuChips,
+      );
+    }
+
+    final sent = await PaymentDialog.show(context: context, request: request);
+
+    await _refreshRequests();
+
+    return assistant.payDone(sent: sent == true);
+  }
+
+  void _openMyRequests() {
+    final router = GoRouter.of(context);
+
+    Navigator.of(context).pop();
+    router.go(AppRoutes.requestStatus);
   }
 
   // ============================================================
@@ -583,6 +791,67 @@ class _FloatingChatbotState extends State<FloatingChatbot>
       selectable: true,
       extensionSet: md.ExtensionSet.gitHubFlavored,
       styleSheet: _buildMarkdownStyle(),
+    );
+  }
+
+  // ============================================================
+  // QUICK-REPLY BUTTONS AND STUDENT STRIP
+  // ============================================================
+
+  Color get _accentColor =>
+      _isDarkMode ? const Color(0xFF81C784) : primaryGreen;
+
+  Widget _buildChip(ChatChip chip) {
+    return ActionChip(
+      label: Text(
+        chip.label,
+        style: GoogleFonts.poppins(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: _accentColor,
+        ),
+      ),
+      backgroundColor: _messageColor,
+      side: BorderSide(color: _accentColor.withValues(alpha: 0.45)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      onPressed: () => _onChipTap(chip),
+    );
+  }
+
+  Widget _buildStudentStrip(ChatStudent student) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+      color: _isDarkMode ? const Color(0xFF1E2A1F) : const Color(0xFFE8F5E9),
+      child: Row(
+        children: [
+          Icon(Icons.verified_user_rounded, size: 15, color: _accentColor),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Chatting as ${student.fullName}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.poppins(fontSize: 11.5, color: _textColor),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: _accentColor.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              student.typeLabel,
+              style: GoogleFonts.poppins(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: _accentColor,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -918,6 +1187,9 @@ class _FloatingChatbotState extends State<FloatingChatbot>
                   ),
                 ),
 
+                if (_assistant?.student.category != null)
+                  _buildStudentStrip(_assistant!.student),
+
                 // ==================================================
                 // CHAT BODY AND SIDEBAR
                 // ==================================================
@@ -948,16 +1220,20 @@ class _FloatingChatbotState extends State<FloatingChatbot>
                                           itemCount: _messages.length,
                                           itemBuilder: (context, index) {
                                             final msg = _messages[index];
-                                            final isUser =
-                                                msg['role'] == 'user';
+                                            final isUser = msg.isUser;
+                                            final showChips =
+                                                !isUser &&
+                                                !_isLoading &&
+                                                msg.chips.isNotEmpty &&
+                                                index == _messages.length - 1;
 
-                                            return Align(
+                                            final bubble = Align(
                                               alignment: isUser
                                                   ? Alignment.centerRight
                                                   : Alignment.centerLeft,
                                               child: Container(
-                                                margin: const EdgeInsets.only(
-                                                  bottom: 16,
+                                                margin: EdgeInsets.only(
+                                                  bottom: showChips ? 8 : 16,
                                                 ),
                                                 padding:
                                                     const EdgeInsets.symmetric(
@@ -983,6 +1259,19 @@ class _FloatingChatbotState extends State<FloatingChatbot>
                                                   color: isUser
                                                       ? null
                                                       : _messageColor,
+                                                  border: switch (msg.tone) {
+                                                    ChatTone.warn => Border.all(
+                                                      color: const Color(
+                                                        0xFFF9A825,
+                                                      ),
+                                                      width: 1.3,
+                                                    ),
+                                                    ChatTone.ok => Border.all(
+                                                      color: lightGreen,
+                                                      width: 1.3,
+                                                    ),
+                                                    ChatTone.normal => null,
+                                                  },
                                                   borderRadius: BorderRadius.only(
                                                     topLeft:
                                                         const Radius.circular(
@@ -1025,10 +1314,35 @@ class _FloatingChatbotState extends State<FloatingChatbot>
                                                   ],
                                                 ),
                                                 child: _buildMessageContent(
-                                                  msg['content']!,
+                                                  msg.content,
                                                   isUser,
                                                 ),
                                               ),
+                                            );
+
+                                            if (!showChips) return bubble;
+
+                                            return Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                bubble,
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        bottom: 16,
+                                                      ),
+                                                  child: Wrap(
+                                                    spacing: 8,
+                                                    runSpacing: 8,
+                                                    children: [
+                                                      for (final chip
+                                                          in msg.chips)
+                                                        _buildChip(chip),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
                                             );
                                           },
                                         ),
@@ -1207,4 +1521,35 @@ class _FloatingChatbotState extends State<FloatingChatbot>
       ),
     ];
   }
+}
+
+/// One message in the chat. Assistant messages may carry a tone (warning or
+/// success) and quick-reply buttons; only the last message shows them.
+class _ChatMessage {
+  final String role;
+  final String content;
+  final ChatTone tone;
+  final List<ChatChip> chips;
+
+  const _ChatMessage({
+    required this.role,
+    required this.content,
+    this.tone = ChatTone.normal,
+    this.chips = const [],
+  });
+
+  const _ChatMessage.user(String text) : this(role: 'user', content: text);
+
+  const _ChatMessage.bot(String text, {List<ChatChip> chips = const []})
+    : this(role: 'assistant', content: text, chips: chips);
+
+  _ChatMessage.fromReply(BotReply reply)
+    : this(
+        role: 'assistant',
+        content: reply.toMarkdown(),
+        tone: reply.tone,
+        chips: reply.chips,
+      );
+
+  bool get isUser => role == 'user';
 }

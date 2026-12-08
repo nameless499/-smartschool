@@ -10,6 +10,7 @@ import '../../widgets/app_drawer_menu_button.dart';
 import '../../widgets/notification_bell.dart';
 import '../../widgets/pagination_bar.dart';
 import '../../routes/app_routes.dart';
+import '../../utils/student_types.dart';
 
 class DocumentProcessingScreen extends StatefulWidget {
   const DocumentProcessingScreen({super.key});
@@ -29,6 +30,9 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
 
   // Filters and sorting.
   String _selectedFilter = 'Pending';
+
+  /// 'All' or a student type ('Student', 'Inactive', 'Alumni', 'Former').
+  String _selectedType = 'All';
   String _sortOption = 'Date (Newest)';
 
   /// Current page of [_filteredRequests], 0-based.
@@ -96,12 +100,17 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
           _selectedFilter == 'All' ||
           req.status.toLowerCase() == _selectedFilter.toLowerCase();
 
+      final matchesType =
+          _selectedType == 'All' ||
+          StudentTypes.label(req.studentCategory) ==
+              StudentTypes.label(_selectedType);
+
       final matchesSearch =
           req.studentName.toLowerCase().contains(query) ||
           req.documentName.toLowerCase().contains(query) ||
           req.requestNumber.toLowerCase().contains(query);
 
-      return matchesStatus && matchesSearch;
+      return matchesStatus && matchesType && matchesSearch;
     }).toList();
 
     // 2. Sort.
@@ -133,7 +142,7 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
 
     // A new search, status tab or sort starts again at page 1; a reload (or
     // the search box firing on a cursor move) keeps the current page.
-    final filterKey = '$query|$_selectedFilter|$_sortOption';
+    final filterKey = '$query|$_selectedFilter|$_selectedType|$_sortOption';
     final filterChanged = filterKey != _lastFilterKey;
     _lastFilterKey = filterKey;
 
@@ -371,6 +380,8 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
                                 }).toList(),
                           ),
                         ),
+                        const SizedBox(height: 8),
+                        _buildTypeChips(),
                       ],
                     ),
                   ),
@@ -533,6 +544,83 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
   }
 
   // REQUEST CARD (PHONES).
+  /// Requests split by the student's type, so the Registrar can work on
+  /// one group at a time. Counts follow the status tab and search.
+  Widget _buildTypeChips() {
+    final query = _searchController.text.toLowerCase().trim();
+    final base = _allRequests.where((req) {
+      final matchesStatus =
+          _selectedFilter == 'All' ||
+          req.status.toLowerCase() == _selectedFilter.toLowerCase();
+      return matchesStatus &&
+          (req.studentName.toLowerCase().contains(query) ||
+              req.documentName.toLowerCase().contains(query) ||
+              req.requestNumber.toLowerCase().contains(query));
+    }).toList();
+
+    int count(String type) => type == 'All'
+        ? base.length
+        : base
+              .where(
+                (r) =>
+                    StudentTypes.label(r.studentCategory) ==
+                    StudentTypes.label(type),
+              )
+              .length;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(
+              'TYPE',
+              style: GoogleFonts.poppins(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: Colors.grey.shade600,
+              ),
+            ),
+          ),
+          for (final type in ['All', ...StudentTypes.categories])
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                showCheckmark: false,
+                label: Text(
+                  '${type == 'All' ? 'All' : StudentTypes.label(type)} · '
+                  '${count(type)}',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: _selectedType == type
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                    color: _selectedType == type
+                        ? Colors.white
+                        : Colors.black87,
+                  ),
+                ),
+                selected: _selectedType == type,
+                selectedColor: _brandGreen,
+                backgroundColor: Colors.white,
+                side: BorderSide(
+                  color: _selectedType == type
+                      ? _brandGreen
+                      : Colors.grey.shade300,
+                ),
+                onSelected: (value) {
+                  if (!value) return;
+                  setState(() => _selectedType = type);
+                  _filterAndSort();
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCompactRow(DocumentRequest req) {
     final color = _statusColor(req.status);
 
@@ -564,13 +652,22 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    req.studentName,
-                    style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: _brandGreenDark,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          req.studentName,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: _brandGreenDark,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      StudentTypeChip(req.studentCategory),
+                    ],
                   ),
                   Text(
                     req.documentName,
@@ -670,15 +767,23 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    req.studentName,
-                    style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: _brandGreenDark,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          req.studentName,
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: _brandGreenDark,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      StudentTypeChip(req.studentCategory),
+                    ],
                   ),
                   Text(
                     req.documentName,

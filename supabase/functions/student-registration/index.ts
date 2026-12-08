@@ -1,22 +1,10 @@
 // =====================================================================
 // student-registration
 // =====================================================================
-// Auto-approved student sign-up with Gmail verification.
-//
-// POST { action: "send_code", studentId, firstName, middleName, lastName,
-//        contactNumber, personalEmail }
-//   -> matches the details against public.students, then emails a 6-digit
-//      code to personalEmail.
-//
-// POST { action: "verify_and_create", ...same details..., code, password }
-//   -> checks the code, then creates the Auth account with the student's
-//      verified Gmail as the login (already confirmed). The generated
-//      student email (@gmail.com) stays on the student record only.
-//
-// Both actions also take registrantType ("student" | "alumni" | "former"). Alumni must
-// also send course and yearGraduated, and these must match the graduate
-// record. The category always comes from the record: a graduate who picks
-// "student" (or a current student who picks "alumni") is turned away.
+// Self sign-up is closed: the Registrar's Office sends each student a
+// username and a temporary password (see the student-accounts function).
+// "send_code" and "verify_and_create" from older app versions get a
+// message saying so.
 //
 // POST { action: "alumni_request", firstName, middleName, lastName,
 //        studentId?, course, yearGraduated, contactNumber, personalEmail,
@@ -31,7 +19,7 @@
 // app can show the message. Unexpected failures return HTTP 500.
 //
 // Required secrets (supabase secrets set ...):
-//   GMAIL_USER          the Gmail address that sends the codes
+//   GMAIL_USER          the Gmail address that sends the emails
 //   GMAIL_APP_PASSWORD  a Google App Password for that account
 //   MAIL_FROM_NAME      optional sender name (default "Medina College SmartSchool")
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
@@ -40,31 +28,12 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { escapeHtml, sendMail } from "../_shared/mail.ts";
 
-const CODE_TTL_MINUTES = 10;
-const RESEND_COOLDOWN_SECONDS = 60;
-const MAX_CODES_PER_HOUR = 5;
-const MAX_ATTEMPTS_PER_CODE = 5;
-
-// One message for a wrong ID and a wrong name, so callers cannot learn
-// which Student IDs exist.
-const NOT_VERIFIED =
-  "Your information could not be verified against the Medina student " +
-  "records. Please check your details or contact the Registrar.";
-
-const ALREADY_LINKED =
-  "This student record is already linked to an account. " +
-  "Please sign in or contact the Registrar.";
-
 const NO_CONSENT =
   "Please read and agree to the Data Privacy Notice to continue.";
 
 const GMAIL_IN_USE =
   "This Gmail is already used by another SmartSchool account. " +
   "Please use a different Gmail or sign in.";
-
-const GENERATED_EMAIL =
-  "That is the school-generated address on your record, not a real " +
-  "mailbox. Enter your own Gmail, the one you gave the Registrar.";
 
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
 const MAX_ALUMNI_REQUESTS_PER_EMAIL_PER_DAY = 3;
@@ -110,46 +79,6 @@ function maskEmail(email: string): string {
   return `${visible}${"*".repeat(Math.max(local.length - 2, 3))}@${domain}`;
 }
 
-function generateCode(): string {
-  const value = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
-  return value.toString().padStart(6, "0");
-}
-
-async function hashCode(id: string, email: string, code: string) {
-  const data = new TextEncoder().encode(`${id}:${email}:${code}`);
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function sameHash(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-async function sendCodeEmail(to: string, code: string, firstName: string) {
-  await sendMail({
-    to,
-    subject: `Your SmartSchool verification code: ${code}`,
-    text:
-      `Hi ${firstName},\n\n` +
-      `Your SmartSchool registration code is ${code}.\n` +
-      `It expires in ${CODE_TTL_MINUTES} minutes.\n\n` +
-      `If you did not request this, you can ignore this email.`,
-    html:
-      `<p>Hi ${escapeHtml(firstName)},</p>` +
-      `<p>Your SmartSchool registration code is:</p>` +
-      `<p style="font-size:28px;font-weight:bold;letter-spacing:6px;` +
-      `color:#006633">${code}</p>` +
-      `<p>It expires in ${CODE_TTL_MINUTES} minutes.</p>` +
-      `<p style="color:#777;font-size:12px">If you did not request this, ` +
-      `you can ignore this email.</p>`,
-  });
-}
-
 function adminClient(): SupabaseClient {
   return createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -187,37 +116,6 @@ async function gmailInUse(admin: SupabaseClient, email: string) {
     if ((count ?? 0) > 0) return true;
   }
   return false;
-}
-
-// The sign-up Gmail must be the student's own:
-// - never a school-generated address (those are not real mailboxes and
-//   may belong to strangers), and
-// - when the Registrar recorded a Gmail for the student, exactly that one,
-//   so the code goes to the address the student gave the school.
-async function signupEmailError(
-  admin: SupabaseClient,
-  student: { personal_email: string | null; generated_email: string | null },
-  email: string,
-): Promise<string | null> {
-  const { count, error } = await admin
-    .from("students")
-    .select("id", { count: "exact", head: true })
-    .ilike("generated_email", likeExact(email));
-
-  if (error) throw error;
-  if ((count ?? 0) > 0) return GENERATED_EMAIL;
-
-  const recorded = (student.personal_email ?? "").trim().toLowerCase();
-
-  if (isGmail(recorded) && recorded !== email) {
-    return (
-      "Use the Gmail you gave the Registrar when you enrolled " +
-      `(${maskEmail(recorded)}). If you no longer use it, ask the ` +
-      "Registrar to update your record first."
-    );
-  }
-
-  return null;
 }
 
 // ---- Graduate not in the records: ask the Registrar to verify ---------
@@ -411,22 +309,17 @@ async function handleNotifyAlumniDecision(
       subject: "You are verified as a Medina College graduate",
       text:
         `Hi ${name},\n\n` +
-        `The Registrar verified your graduate record.\n\n` +
-        `You can now create your SmartSchool account. Open the app, tap ` +
-        `Sign Up, choose "Alumni", and enter:\n` +
-        `  Student ID: ${sid}\n` +
-        `  Course: ${request.course}\n` +
-        `  Year graduated: ${request.year_graduated}\n` +
-        `Use this Gmail address to sign up.\n`,
+        `The Registrar verified your graduate record ` +
+        `(Student ID ${sid}, ${request.course}, ${request.year_graduated}).\n\n` +
+        `The Registrar's Office will send your SmartSchool username and a ` +
+        `temporary password to this email. You do not need to sign up.\n`,
       html:
         `<p>Hi ${escapeHtml(name)},</p>` +
-        `<p>The Registrar verified your graduate record.</p>` +
-        `<p>You can now create your SmartSchool account. Open the app, tap ` +
-        `<b>Sign Up</b>, choose <b>Alumni</b>, and enter:</p>` +
-        `<ul><li>Student ID: <b>${escapeHtml(sid)}</b></li>` +
-        `<li>Course: ${escapeHtml(request.course)}</li>` +
-        `<li>Year graduated: ${escapeHtml(request.year_graduated)}</li></ul>` +
-        `<p>Use this Gmail address to sign up.</p>`,
+        `<p>The Registrar verified your graduate record ` +
+        `(Student ID <b>${escapeHtml(sid)}</b>, ${escapeHtml(request.course)}, ` +
+        `${escapeHtml(request.year_graduated)}).</p>` +
+        `<p>The Registrar's Office will send your SmartSchool username and a ` +
+        `temporary password to this email. You do not need to sign up.</p>`,
     });
   } else {
     const reason = (request.remarks as string | null) ?? "";
@@ -449,6 +342,11 @@ async function handleNotifyAlumniDecision(
   return json({ success: true });
 }
 
+const SIGNUP_CLOSED =
+  "Sign-up is closed. Your SmartSchool account is made by the Registrar's " +
+  "Office: ask them to send your login details to your email, then update " +
+  "the app.";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -460,7 +358,6 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => ({}));
-
     const action = text(body.action);
 
     if (action === "alumni_request") return await handleAlumniRequest(body);
@@ -468,296 +365,13 @@ Deno.serve(async (req) => {
       return await handleNotifyAlumniDecision(req, body);
     }
 
-    const requestedType = text(body.registrantType).toLowerCase();
-    const registrantType = ["alumni", "former"].includes(requestedType)
-      ? requestedType
-      : "student";
-    const course = text(body.course);
-    const yearGraduated = text(body.yearGraduated);
-    const studentId = text(body.studentId).toUpperCase();
-    const firstName = text(body.firstName);
-    const middleName = text(body.middleName);
-    const lastName = text(body.lastName);
-    const contactNumber = normalizeContact(text(body.contactNumber));
-    const personalEmail = text(body.personalEmail).toLowerCase();
-
-    if (action !== "send_code" && action !== "verify_and_create") {
-      return fail("Unknown action.");
-    }
-
-    // Data Privacy Act (RA 10173): consent before any personal data is used.
-    if (body.privacyConsent !== true) return fail(NO_CONSENT);
-
-    if (!studentId || !firstName || !lastName) {
-      return fail("Please complete your name and Student ID.");
-    }
-
-    if (!/^09[0-9]{9}$/.test(contactNumber)) {
-      return fail("Enter a valid Philippine mobile number, e.g. 09171234567.");
-    }
-
-    // The Gmail becomes the student's login, so only real Gmail addresses.
-    if (!isGmail(personalEmail)) {
-      return fail("Enter a valid Gmail address (ending in @gmail.com).");
-    }
-
-    if (registrantType === "alumni") {
-      if (!course) return fail("Please choose your course.");
-      if (!isGraduationYear(yearGraduated)) {
-        return fail("Enter the year you graduated, e.g. 2019.");
-      }
-    }
-
-    const admin = adminClient();
-
-    // ---- 1. Match the details against the registrar's records --------
-    const { data: studentRowId, error: matchError } = await admin.rpc(
-      "match_student_for_registration",
-      {
-        p_student_id: studentId,
-        p_first_name: firstName,
-        p_middle_name: middleName,
-        p_last_name: lastName,
-        p_contact_number: contactNumber,
-      },
-    );
-
-    if (matchError) throw matchError;
-    if (!studentRowId) return fail(NOT_VERIFIED);
-
-    const { data: student, error: studentError } = await admin
-      .from("students")
-      .select("id, student_id, personal_email, generated_email")
-      .eq("id", studentRowId)
-      .single();
-
-    if (studentError) throw studentError;
-
-    // ---- 1b. Student or alumni: the record decides --------------------
-    const { data: typeError, error: typeCheckError } = await admin.rpc(
-      "registration_type_error",
-      {
-        p_student_row_id: student.id,
-        p_registrant_type: registrantType,
-        p_course: course,
-        p_year_graduated: yearGraduated,
-      },
-    );
-
-    if (typeCheckError) throw typeCheckError;
-    if (typeError) return fail(typeError as string);
-
-    // ---- 2. One account per student, one student per Gmail ------------
-    // (The auth trigger repeats these checks case-insensitively.)
-    const { count: linkedCount, error: linkedError } = await admin
-      .from("profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("student_id", student.student_id);
-
-    if (linkedError) throw linkedError;
-    if ((linkedCount ?? 0) > 0) return fail(ALREADY_LINKED);
-
-    const emailError = await signupEmailError(admin, student, personalEmail);
-    if (emailError) return fail(emailError);
-
-    if (await gmailInUse(admin, personalEmail)) return fail(GMAIL_IN_USE);
-
-    // ---- 3a. Send a code ---------------------------------------------
-    if (action === "send_code") {
-      const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-
-      const { data: recent, error: recentError } = await admin
-        .from("registration_verifications")
-        .select("created_at")
-        .eq("student_row_id", student.id)
-        .gte("created_at", hourAgo)
-        .order("created_at", { ascending: false });
-
-      if (recentError) throw recentError;
-
-      if ((recent?.length ?? 0) >= MAX_CODES_PER_HOUR) {
-        return fail(
-          "Too many verification codes were requested. " +
-            "Please try again in an hour.",
-        );
-      }
-
-      if (recent && recent.length > 0) {
-        const lastSent = new Date(recent[0].created_at).getTime();
-        const waitSeconds = Math.ceil(
-          RESEND_COOLDOWN_SECONDS - (Date.now() - lastSent) / 1000,
-        );
-        if (waitSeconds > 0) {
-          return fail(
-            `Please wait ${waitSeconds} seconds before requesting another code.`,
-            { retryAfterSeconds: waitSeconds },
-          );
-        }
-      }
-
-      // Older unused codes for this student stop working.
-      await admin
-        .from("registration_verifications")
-        .update({ consumed_at: new Date().toISOString() })
-        .eq("student_row_id", student.id)
-        .is("verified_at", null)
-        .is("consumed_at", null);
-
-      const id = crypto.randomUUID();
-      const code = generateCode();
-
-      const { error: insertError } = await admin
-        .from("registration_verifications")
-        .insert({
-          id,
-          student_row_id: student.id,
-          personal_email: personalEmail,
-          code_hash: await hashCode(id, personalEmail, code),
-          expires_at: new Date(
-            Date.now() + CODE_TTL_MINUTES * 60 * 1000,
-          ).toISOString(),
-        });
-
-      if (insertError) throw insertError;
-
-      try {
-        await sendCodeEmail(personalEmail, code, firstName);
-      } catch (mailError) {
-        console.error("SEND MAIL ERROR", mailError);
-        await admin.from("registration_verifications").delete().eq("id", id);
-        return json(
-          {
-            success: false,
-            message:
-              "We could not send the verification email right now. " +
-              "Please try again later.",
-          },
-          500,
-        );
-      }
-
-      return json({
-        success: true,
-        maskedEmail: maskEmail(personalEmail),
-        expiresInMinutes: CODE_TTL_MINUTES,
-        resendAfterSeconds: RESEND_COOLDOWN_SECONDS,
-      });
-    }
-
-    // ---- 3b. Verify the code and create the account ------------------
-    const code = text(body.code);
-    const password = typeof body.password === "string" ? body.password : "";
-
-    if (!/^[0-9]{6}$/.test(code)) {
-      return fail("Enter the 6-digit code sent to your email.");
-    }
-
-    if (password.length < 8) {
-      return fail("Password must contain at least 8 characters.");
-    }
-
-    const { data: pending, error: pendingError } = await admin
-      .from("registration_verifications")
-      .select("id, code_hash, attempts, expires_at")
-      .eq("student_row_id", student.id)
-      .eq("personal_email", personalEmail)
-      .is("verified_at", null)
-      .is("consumed_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (pendingError) throw pendingError;
-
-    if (!pending || new Date(pending.expires_at).getTime() < Date.now()) {
-      return fail(
-        "Your verification code has expired. Please request a new code.",
-      );
-    }
-
-    if (pending.attempts >= MAX_ATTEMPTS_PER_CODE) {
-      return fail("Too many wrong attempts. Please request a new code.");
-    }
-
-    const expected = await hashCode(pending.id, personalEmail, code);
-
-    if (!sameHash(expected, pending.code_hash)) {
-      const attempts = pending.attempts + 1;
-      await admin
-        .from("registration_verifications")
-        .update({ attempts })
-        .eq("id", pending.id);
-
-      const left = MAX_ATTEMPTS_PER_CODE - attempts;
-      return fail(
-        left > 0
-          ? `Incorrect code. ${left} attempt(s) left.`
-          : "Too many wrong attempts. Please request a new code.",
-      );
-    }
-
-    // The auth trigger (handle_new_user) requires this verified row.
-    const { error: verifyError } = await admin
-      .from("registration_verifications")
-      .update({ verified_at: new Date().toISOString() })
-      .eq("id", pending.id);
-
-    if (verifyError) throw verifyError;
-
-    const fullName = [firstName, middleName, lastName]
-      .filter((part) => part.length > 0)
-      .join(" ");
-
-    const { error: createError } = await admin.auth.admin.createUser({
-      email: personalEmail,
-      password,
-      email_confirm: true,
-      user_metadata: {
-        student_id: studentId,
-        first_name: firstName,
-        middle_name: middleName,
-        last_name: lastName,
-        full_name: fullName,
-        contact_number: contactNumber,
-        personal_email: personalEmail,
-        registrant_type: registrantType,
-        privacy_consent_at: new Date().toISOString(),
-        course,
-        year_graduated: yearGraduated,
-      },
-    });
-
-    if (createError) {
-      // Let the student retry with the same code (e.g. after a weak password).
-      await admin
-        .from("registration_verifications")
-        .update({ verified_at: null })
-        .eq("id", pending.id)
-        .is("consumed_at", null);
-
-      const message = createError.message.toLowerCase();
-      console.error("CREATE USER ERROR", createError.message);
-
-      if (message.includes("already") || message.includes("exists")) {
-        return fail(GMAIL_IN_USE);
-      }
-
-      if (message.includes("password")) {
-        return fail(
-          "Your password does not meet the account security requirements.",
-        );
-      }
-
-      return fail(NOT_VERIFIED);
-    }
-
-    return json({ success: true, loginEmail: personalEmail });
+    return fail(SIGNUP_CLOSED, { closed: true, error: SIGNUP_CLOSED });
   } catch (error) {
     console.error("STUDENT REGISTRATION ERROR", error);
     return json(
       {
         success: false,
-        message: "Registration is unavailable right now. Please try again later.",
+        message: "This service is unavailable right now. Please try again later.",
       },
       500,
     );

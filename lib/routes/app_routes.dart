@@ -8,7 +8,6 @@ import '../providers/auth_provider.dart';
 import '../models/document_request.dart';
 
 import '../screens/auth/login_screen.dart';
-import '../screens/auth/register_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/change_password_screen.dart';
 import '../screens/auth/alumni_request_screen.dart';
@@ -26,6 +25,7 @@ import '../screens/registrar/verify_staff_screen.dart';
 import '../screens/registrar/request_detail_screen.dart';
 import '../screens/registrar/graduates_screen.dart';
 import '../screens/registrar/alumni_requests_screen.dart';
+import '../screens/registrar/student_accounts_screen.dart';
 
 import '../screens/admin/admin_dashboard.dart';
 import '../screens/admin/user_management_screen.dart';
@@ -51,7 +51,6 @@ import '../screens/profile/profile_screen.dart';
 class AppRoutes {
   static const String landing = '/';
   static const String login = '/login';
-  static const String register = '/register';
   static const String forgotPassword = '/forgot-password';
   static const String changePassword = '/change-password';
   static const String alumniRequest = '/alumni-request';
@@ -77,6 +76,7 @@ class AppRoutes {
   static const String verifyStaff = '/staff/verify';
   static const String graduates = '/registrar/graduates';
   static const String alumniRequests = '/registrar/alumni-requests';
+  static const String studentAccounts = '/registrar/accounts';
 
   // SCANNER
   static const String scanner = '/registrar/scanner';
@@ -114,7 +114,6 @@ class AppRoutes {
         final publicPaths = [
           landing,
           login,
-          register,
           forgotPassword,
           changePassword,
           alumniRequest,
@@ -130,7 +129,6 @@ class AppRoutes {
       // AUTHENTICATED PUBLIC ROUTES
       if (path == landing ||
           path == login ||
-          path == register ||
           path == alumniRequest ||
           path == forgotPassword) {
         if (authProvider.profile == null) {
@@ -209,11 +207,6 @@ class AppRoutes {
         builder: (context, state) => const LoginScreen(),
       ),
       GoRoute(
-        path: register,
-        name: 'register',
-        builder: (context, state) => const RegisterScreen(),
-      ),
-      GoRoute(
         path: forgotPassword,
         name: 'forgotPassword',
         builder: (context, state) => const ForgotPasswordScreen(),
@@ -226,7 +219,11 @@ class AppRoutes {
       GoRoute(
         path: changePassword,
         name: 'changePassword',
-        builder: (context, state) => const ChangePasswordScreen(),
+        // ?mode=change: from Profile (asks for the current password).
+        // Otherwise: after a reset code.
+        builder: (context, state) => ChangePasswordScreen(
+          fromProfile: state.uri.queryParameters['mode'] == 'change',
+        ),
       ),
       GoRoute(
         path: profile,
@@ -317,6 +314,11 @@ class AppRoutes {
         path: alumniRequests,
         name: 'alumniRequests',
         builder: (context, state) => const AlumniRequestsScreen(),
+      ),
+      GoRoute(
+        path: studentAccounts,
+        name: 'studentAccounts',
+        builder: (context, state) => const StudentAccountsScreen(),
       ),
       GoRoute(
         path: documentProcessing,

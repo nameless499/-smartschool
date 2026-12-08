@@ -433,7 +433,7 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
           style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 17),
         ),
         content: Text(
-          'They will become Former Students. They can still sign up and '
+          'They will become Former Students. They can still log in and '
           'request documents for former students (e.g. Transcript of '
           'Records, Honorable Dismissal), but not documents for current '
           'students. If they enroll again, they become current students '
@@ -978,6 +978,7 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
       ('Total', _allStudents.length, Colors.blueGrey),
       ('Enrolled', _count('enrollment_status', 'Enrolled'), _brandGreen),
       ('Alumni', _count('student_category', 'Alumni'), Colors.indigo),
+      ('Inactive', _count('student_category', 'Inactive'), Colors.blueGrey),
       ('Former', _count('student_category', 'Former'), Colors.brown),
       ('Regular', _count('academic_standing', 'Regular'), Colors.teal),
       ('Irregular', _count('academic_standing', 'Irregular'), Colors.red),
@@ -1024,6 +1025,7 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
     const tabs = [
       ('All', 'All'),
       ('Student', 'Current Students'),
+      ('Inactive', 'Inactive Students'),
       ('Alumni', 'Alumni'),
       ('Former', 'Former Students'),
     ];

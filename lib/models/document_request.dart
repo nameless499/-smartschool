@@ -38,10 +38,15 @@ class DocumentRequest {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// The student's type when the request was filed: 'Student' (current),
+  /// 'Inactive', 'Alumni' or 'Former'. Set by the database.
+  final String? studentCategory;
+
   DocumentRequest({
     required this.id,
     required this.requestNumber,
     this.studentId,
+    this.studentCategory,
     required this.studentName,
     this.studentEmail,
     this.documentTypeId,
@@ -95,6 +100,7 @@ class DocumentRequest {
       id: json['id']?.toString() ?? '',
       requestNumber: json['request_number']?.toString() ?? '',
       studentId: json['student_id']?.toString(),
+      studentCategory: json['student_category']?.toString(),
       studentName: json['student_name']?.toString() ?? '',
       studentEmail: json['student_email']?.toString(),
       documentTypeId: json['document_type_id']?.toString(),

@@ -14,8 +14,8 @@ import '../../widgets/privacy_consent_field.dart';
 /// For graduates who are not in the student records yet (e.g. older
 /// batches). They send their details and a photo of their diploma or TOR;
 /// the Registrar checks it against the school archive and, if approved,
-/// adds the graduate record. The alumnus is emailed the result and can then
-/// sign up as Alumni.
+/// adds the graduate record. The alumnus is emailed the result, and the
+/// Registrar then sends the login details to the same Gmail.
 class AlumniRequestScreen extends StatefulWidget {
   const AlumniRequestScreen({super.key});
 
@@ -236,8 +236,8 @@ class _AlumniRequestScreenState extends State<AlumniRequestScreen> {
         content: Text(
           'The Registrar will check your diploma or TOR against the school '
           'archive. We will email $maskedEmail with the result.\n\n'
-          'Once approved, open Sign Up, choose "Alumni", and use the Student '
-          'ID given in the email.',
+          "Once approved, the Registrar's Office sends your username and "
+          'temporary password to the same Gmail.',
           style: GoogleFonts.poppins(fontSize: 13),
         ),
         actions: [
@@ -287,7 +287,7 @@ class _AlumniRequestScreenState extends State<AlumniRequestScreen> {
               ? null
               : () => context.canPop()
                     ? context.pop()
-                    : context.go(AppRoutes.register),
+                    : context.go(AppRoutes.login),
         ),
       ),
       body: Center(
@@ -430,8 +430,8 @@ class _AlumniRequestScreenState extends State<AlumniRequestScreen> {
                       keyboardType: TextInputType.emailAddress,
                       capitalize: false,
                       helper:
-                          'The result is sent here. Use this same Gmail '
-                          'when you sign up.',
+                          'The result and your login details are sent '
+                          'here.',
                       validator: (value) {
                         final email = value?.trim().toLowerCase() ?? '';
                         if (!RegExp(

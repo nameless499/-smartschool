@@ -131,29 +131,14 @@ class LandingScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: OutlinedButton(
-                        onPressed: () => context.go(AppRoutes.register),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _brandGreen,
-                          side: BorderSide(
-                            color: _brandGreen.withValues(alpha: 0.3),
-                            width: 1.5,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                        ),
-                        child: Text(
-                          'Create Account',
-                          style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
+                    Text(
+                      "Students: your username and temporary password are "
+                      "sent to your email by the Registrar's Office.",
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontSize: 12.5,
+                        height: 1.5,
+                        color: Colors.grey.shade600,
                       ),
                     ),
 

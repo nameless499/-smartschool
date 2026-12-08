@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/constants.dart';
 import '../models/profile_model.dart';
 
 class AuthService {
@@ -21,11 +22,27 @@ class AuthService {
     return normalized;
   }
 
+  /// Students type their username; staff (and accounts made by the old
+  /// sign-up) type their email.
+  String loginEmailFor(String identifier) {
+    final value = identifier.trim().toLowerCase();
+
+    if (value.contains('@')) return _normalizeEmail(value);
+
+    if (!AppConstants.usernamePattern.hasMatch(value)) {
+      throw Exception(
+        'Enter your username (for example alr20230418) or staff email.',
+      );
+    }
+
+    return AppConstants.studentLoginEmail(value);
+  }
+
   String _authErrorMessage(AuthException e) {
     final message = e.message.toLowerCase();
 
     if (message.contains('invalid login credentials')) {
-      return 'Incorrect email or password.';
+      return 'Incorrect username or password.';
     }
 
     if (message.contains('email not confirmed')) {
@@ -53,14 +70,14 @@ class AuthService {
     required String password,
   }) async {
     if (identifier.trim().isEmpty) {
-      throw Exception('Please enter your registered email address.');
+      throw Exception('Please enter your username or email.');
     }
 
     if (password.isEmpty) {
       throw Exception('Please enter your password.');
     }
 
-    final email = _normalizeEmail(identifier);
+    final email = loginEmailFor(identifier);
 
     try {
       final response = await _client.auth.signInWithPassword(

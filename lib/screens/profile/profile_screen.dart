@@ -219,11 +219,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       const SizedBox(height: 24),
 
-                      _buildInfoRow(
-                        Icons.email_outlined,
-                        'Email',
-                        profile.email,
-                      ),
+                      if (authProvider.username != null) ...[
+                        _buildInfoRow(
+                          Icons.person_outline_rounded,
+                          'Username (login)',
+                          authProvider.username!,
+                        ),
+                        _buildInfoRow(
+                          Icons.email_outlined,
+                          'Email on record',
+                          profile.personalEmail ?? 'None',
+                        ),
+                      ] else
+                        _buildInfoRow(
+                          Icons.email_outlined,
+                          'Email',
+                          profile.email,
+                        ),
                       if (profile.studentId != null &&
                           profile.role == 'student')
                         _buildInfoRow(
@@ -243,7 +255,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               : null,
                           child: OutlinedButton.icon(
                             onPressed: () =>
-                                context.push(AppRoutes.changePassword),
+                                context.push(
+                                  '${AppRoutes.changePassword}?mode=change',
+                                ),
                             icon: const Icon(Icons.lock_reset_rounded),
                             label: Text(
                               'Change Password',

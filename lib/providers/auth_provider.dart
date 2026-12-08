@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config/constants.dart';
 import '../services/auth_service.dart';
 import '../models/profile_model.dart';
 
@@ -44,14 +45,35 @@ class AuthProvider extends ChangeNotifier {
 
   Map<String, dynamic>? get studentStatus => _studentStatus;
 
-  /// 'Student', 'Alumni' or 'Former' (null when no student record is
+  /// 'Student', 'Inactive', 'Alumni' or 'Former' (null when no student
+  /// record is
   /// linked).
   String? get studentCategory =>
       _studentStatus?['student_category']?.toString();
 
   bool get isAlumni => studentCategory == 'Alumni';
 
+  /// The student's username (alr20230418), or null for staff and for
+  /// accounts made by the old sign-up, which log in with a Gmail.
+  String? get username => AppConstants.usernameFromLoginEmail(_profile?.email);
+
+  /// True until the student replaces the temporary password from the
+  /// Registrar's email.
+  bool get usesTemporaryPassword =>
+      Supabase.instance.client.auth.currentUser?.appMetadata['temp_password'] ==
+      true;
+
+  /// Called after the password is changed, so the reminder goes away.
+  /// Changing the password signs in again with a new session.
+  void passwordChanged() {
+    _session = _authService.currentSession ?? _session;
+    notifyListeners();
+  }
+
   bool get isFormerStudent => studentCategory == 'Former';
+
+  /// Was enrolled, but no enrollment form for this term yet.
+  bool get isInactive => studentCategory == 'Inactive';
 
   /// 'Enrolled', 'Not Enrolled', 'Graduated', 'Transferred Out' or
   /// 'Dropped'.
@@ -67,7 +89,7 @@ class AuthProvider extends ChangeNotifier {
       final message = error.message.toLowerCase();
 
       if (message.contains('invalid login credentials')) {
-        return 'Incorrect email or password.';
+        return 'Incorrect username or password.';
       }
 
       if (message.contains('email not confirmed')) {
@@ -382,6 +404,21 @@ class AuthProvider extends ChangeNotifier {
         identifier: identifier,
         password: password,
       );
+
+      // A temporary password stops working after 7 days.
+      final meta = _session!.user.appMetadata;
+      final expires = DateTime.tryParse(
+        meta['temp_expires_at']?.toString() ?? '',
+      );
+      if (meta['temp_password'] == true &&
+          expires != null &&
+          DateTime.now().isAfter(expires)) {
+        await _authService.signOut();
+        throw Exception(
+          "Your temporary password has expired. Ask the Registrar's Office "
+          'to send your login details again.',
+        );
+      }
 
       await loadProfile();
 

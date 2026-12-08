@@ -9,6 +9,8 @@ import '../../models/document_request.dart';
 import '../../models/payment.dart';
 import '../../services/storage_service.dart';
 import '../../widgets/requirements_section.dart';
+import '../../config/constants.dart';
+import '../../utils/student_types.dart';
 
 class RequestDetailScreen extends StatefulWidget {
   final DocumentRequest request;
@@ -385,11 +387,35 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                   ),
                 ),
                 Text(
-                  _request.studentEmail ?? 'No email',
+                  [
+                    if ((_request.studentId ?? '').isNotEmpty)
+                      _request.studentId!,
+                    AppConstants.usernameFromLoginEmail(
+                          _request.studentEmail,
+                        ) ??
+                        _request.studentEmail ??
+                        'No email',
+                  ].join(' · '),
                   style: GoogleFonts.poppins(
                     fontSize: 13,
                     color: Colors.grey[600],
                   ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    StudentTypeChip(_request.studentCategory),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        StudentTypes.reason(_request.studentCategory),
+                        style: GoogleFonts.poppins(
+                          fontSize: 11.5,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

@@ -9,7 +9,8 @@ class DocumentType {
   final List<String> requiredDocuments; // 👈 NEW FIELD
 
   /// Who may request this document: 'All', or a comma list of categories
-  /// from 'Student', 'Alumni' and 'Former' (e.g. 'Student,Former').
+  /// from 'Student', 'Inactive', 'Alumni' and 'Former' (e.g.
+  /// 'Student,Inactive,Former').
   final String availableTo;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -69,14 +70,20 @@ class DocumentType {
 
   String get formattedPrice => '₱${basePrice.toStringAsFixed(2)}';
 
+  /// The fee for [copies]: the first copy at the base price, each extra copy
+  /// at the extra-copy price. The database charges the same.
+  double priceFor(int copies) =>
+      copies < 1 ? 0 : basePrice + additionalCopyPrice * (copies - 1);
+
   // 👇 Convenience getters
   bool get hasRequirements => requiredDocuments.isNotEmpty;
   int get requirementCount => requiredDocuments.length;
 
-  static const categories = ['Student', 'Alumni', 'Former'];
+  static const categories = ['Student', 'Inactive', 'Alumni', 'Former'];
 
   static const categoryNames = {
     'Student': 'Current students',
+    'Inactive': 'Inactive students',
     'Alumni': 'Alumni',
     'Former': 'Former students',
   };
@@ -86,8 +93,8 @@ class DocumentType {
       ? categories.toSet()
       : availableTo.split(',').map((c) => c.trim()).toSet();
 
-  /// Whether a student in [studentCategory] ('Student', 'Alumni' or
-  /// 'Former') may request this document. The database enforces the same
+  /// Whether a student in [studentCategory] ('Student', 'Inactive',
+  /// 'Alumni' or 'Former') may request this document. The database enforces the same
   /// rule.
   bool isAvailableFor(String? studentCategory) {
     if (availableTo == 'All') return true;
