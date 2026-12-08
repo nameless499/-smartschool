@@ -36,6 +36,12 @@ const corsHeaders = {
 
 // Must match kStudentLoginDomain in lib/config/constants.dart.
 const LOGIN_DOMAIN = "students.medinacollege.edu.ph";
+
+// Always the newest APK on GitHub Releases, so the email never needs a
+// new link when a version comes out.
+const APP_DOWNLOAD_URL =
+  "https://github.com/nameless499/smartschool-apk/releases/latest/download/app-release.apk";
+const WEB_APP_URL = "https://nameless499.github.io/-smartschool/";
 const TEMP_DAYS = 7;
 const MAX_BATCH = 10;
 const RESET_LIMIT_PER_HOUR = 3;
@@ -140,6 +146,9 @@ function loginMail(s: Student, username: string, password: string, again: boolea
       `Student: ${s.full_name} (${s.student_id})\n` +
       `Username: ${username}\n` +
       `Temporary password: ${password}\n\n` +
+      `Get the app (Android): ${APP_DOWNLOAD_URL}\n` +
+      `If your phone asks, allow installing from this source.\n` +
+      `No Android phone? Use it in your browser: ${WEB_APP_URL}\n\n` +
       `Log in to SmartSchool with your username, then go to ` +
       `Profile > Change Password and choose your own password. ` +
       `The temporary password stops working after ${expires}.\n\n` +
@@ -156,6 +165,15 @@ function loginMail(s: Student, username: string, password: string, again: boolea
       `<tr><td style="padding:4px 12px 4px 0;color:#5B6660">Temporary password</td>` +
       `<td><b style="font-family:monospace;font-size:16px">${escapeHtml(password)}</b></td></tr>` +
       `</table>` +
+      `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:18px 0 6px">` +
+      `<tr><td style="border-radius:10px;background:#006633">` +
+      `<a href="${APP_DOWNLOAD_URL}" style="display:inline-block;padding:12px 22px;` +
+      `font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:10px">` +
+      `Install the SmartSchool app</a></td></tr></table>` +
+      `<p style="margin:0 0 14px;color:#5B6660;font-size:12px">For Android phones. ` +
+      `If your phone asks, allow installing from this source. ` +
+      `No Android phone? <a href="${WEB_APP_URL}" style="color:#006633">` +
+      `Use SmartSchool in your browser</a>.</p>` +
       `<p>Log in to SmartSchool with your <b>username</b>, then go to ` +
       `<b>Profile &gt; Change Password</b> and choose your own password. ` +
       `The temporary password stops working after ${expires}.</p>` +
