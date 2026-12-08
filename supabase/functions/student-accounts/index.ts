@@ -71,8 +71,9 @@ function likeExact(value: string): string {
   return value.replace(/[\\%_]/g, (c) => "\\" + c);
 }
 
-// Two groups of 4 with a dash (e.g. Kp7m-Qx42), easy to copy from a
-// phone. No look-alikes such as O/0 or l/1.
+// 10 letters and digits with no dash (e.g. Kp7mQx42Rt): on a phone a
+// long-press selects the whole thing (a dash split it in two). No
+// look-alikes such as O/0 or l/1.
 export function temporaryPassword(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
   const pick = (n: number) =>
@@ -82,7 +83,7 @@ export function temporaryPassword(): string {
     ).join("");
   // At least one upper case letter, one lower case letter and one digit.
   for (;;) {
-    const value = `${pick(4)}-${pick(4)}`;
+    const value = pick(10);
     if (/[A-Z]/.test(value) && /[a-z]/.test(value) && /\d/.test(value)) {
       return value;
     }

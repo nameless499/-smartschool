@@ -54,8 +54,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
     try {
       await StudentAccountService().changePassword(
-        password: _newPasswordController.text,
-        current: widget.fromProfile ? _currentController.text : null,
+        // Spaces before or after are dropped, as on the login screen.
+        password: _newPasswordController.text.trim(),
+        current: widget.fromProfile ? _currentController.text.trim() : null,
       );
       if (!mounted) return;
 
@@ -215,12 +216,15 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                             hint: 'At least 8 characters',
                           ),
                           validator: (v) {
-                            if (v == null || v.isEmpty) {
+                            final value = v?.trim() ?? '';
+                            if (value.isEmpty) {
                               return 'Enter a new password';
                             }
-                            if (v.length < 8) return 'Minimum 8 characters';
+                            if (value.length < 8) {
+                              return 'Minimum 8 characters';
+                            }
                             if (widget.fromProfile &&
-                                v == _currentController.text) {
+                                value == _currentController.text.trim()) {
                               return 'Choose a password different from the '
                                   'current one';
                             }
@@ -234,10 +238,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                           obscureText: _obscure,
                           decoration: _decoration('Confirm new password'),
                           validator: (v) {
-                            if (v == null || v.isEmpty) {
+                            if (v == null || v.trim().isEmpty) {
                               return 'Type the new password again';
                             }
-                            if (v != _newPasswordController.text) {
+                            if (v.trim() !=
+                                _newPasswordController.text.trim()) {
                               return "The new passwords don't match";
                             }
                             return null;

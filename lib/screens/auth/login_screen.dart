@@ -45,7 +45,9 @@ class _LoginScreenState extends State<LoginScreen> {
     final authProvider = context.read<AuthProvider>();
     await authProvider.signIn(
       identifier: _emailController.text.trim(),
-      password: _passwordController.text,
+      // A password copied from the email often brings a space or line
+      // break with it.
+      password: _passwordController.text.trim(),
     );
 
     if (mounted) setState(() => _error = authProvider.error);
