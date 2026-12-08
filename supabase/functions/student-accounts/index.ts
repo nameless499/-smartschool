@@ -199,10 +199,12 @@ async function sendOne(admin: SupabaseClient, id: string) {
     const { data: userData, error: userError } = await admin.auth.admin
       .getUserById(profile.id);
     if (userError) throw userError;
-    if (userData.user?.last_sign_in_at) {
+    const oldEmail = (userData.user?.email ?? profile.email).toLowerCase();
+    if (userData.user?.last_sign_in_at && oldEmail === loginEmail(username)) {
       return { status: "skipped", reason: "Already logged in" };
     }
-    // Never used: give it the username login and a new password.
+    // Never used, or an old sign-up login (Gmail / Medina email): give it
+    // the username login and a new password. The old login stops working.
     const { error: updateError } = await admin.auth.admin.updateUserById(
       profile.id,
       {
@@ -213,12 +215,17 @@ async function sendOne(admin: SupabaseClient, id: string) {
       },
     );
     if (updateError) throw updateError;
-    if (profile.email.toLowerCase() !== loginEmail(username)) {
-      const { error: profileError } = await admin
-        .from("profiles")
-        .update({ email: loginEmail(username), updated_at: new Date().toISOString() })
-        .eq("id", profile.id);
-      if (profileError) throw profileError;
+    if (
+      profile.email.toLowerCase() !== loginEmail(username) ||
+      oldEmail !== loginEmail(username)
+    ) {
+      // Requests and payments are matched to the login email: move them.
+      const { error: moveError } = await admin.rpc("move_student_login_email", {
+        p_user_id: profile.id,
+        p_old_emails: [profile.email, oldEmail],
+        p_new_email: loginEmail(username),
+      });
+      if (moveError) throw moveError;
     }
     userId = profile.id;
   } else {
