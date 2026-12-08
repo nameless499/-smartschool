@@ -207,7 +207,7 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
                     _buildRow('Religion', _student['religion']),
                     _buildRow('Place of Birth', _student['place_of_birth']),
                     _buildRow('Contact No.', _student['contact_number']),
-                    _buildRow('Email', _student['email']),
+                    ..._buildEmailRows(),
                     _buildRow('Spouse Name', _student['spouse_name']),
                   ]),
 
@@ -338,6 +338,56 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
   // ==========================================
   // Helper Widget for a Row of Data
   // ==========================================
+  /// The email on record (where login details go) and the username.
+  /// Addresses the system made from the name and ID are marked: the
+  /// student never gave them.
+  List<Widget> _buildEmailRows() {
+    final onRecord = (_student['personal_email'] ?? '').toString().trim();
+    final generated = (_student['generated_email'] ?? '').toString().trim();
+    final systemMade =
+        onRecord.isNotEmpty &&
+        onRecord.toLowerCase() == generated.toLowerCase();
+
+    return [
+      _buildRow('Email on record', onRecord.isEmpty ? 'None yet' : onRecord),
+      if (systemMade)
+        Padding(
+          padding: const EdgeInsets.only(left: 130, bottom: 6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF6E0),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFF2C46B)),
+            ),
+            child: Text(
+              'System-made from the name and Student ID, not given by the '
+              'student. Login details sent here may not reach them. '
+              'Scanning a form with their own email replaces it.',
+              style: GoogleFonts.poppins(
+                fontSize: 11.5,
+                height: 1.4,
+                color: const Color(0xFF6B4600),
+              ),
+            ),
+          ),
+        ),
+      if (onRecord.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(left: 130, bottom: 6),
+          child: Text(
+            "Login details can't be sent until the student's email is on "
+            'record (scan their enrollment form).',
+            style: GoogleFonts.poppins(
+              fontSize: 11.5,
+              color: Colors.grey.shade600,
+            ),
+          ),
+        ),
+      _buildRow('Username (login)', _student['username']),
+    ];
+  }
+
   Widget _buildRow(String label, dynamic value) {
     final displayValue = (value == null || value.toString().trim().isEmpty)
         ? 'Not provided'
