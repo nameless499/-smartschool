@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../providers/auth_provider.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../models/document_request.dart';
+import '../../services/storage_service.dart';
 import '../../widgets/notification_bell.dart';
 import '../../widgets/student_bottom_nav_bar.dart';
 import '../../widgets/load_when_profile_ready.dart';
@@ -22,6 +23,7 @@ class ReleasedDocumentsScreen extends StatefulWidget {
 class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen>
     with LoadWhenProfileReady {
   final DocumentRequestRepository _repository = DocumentRequestRepository();
+  final StorageService _storage = StorageService();
   final TextEditingController _searchController = TextEditingController();
 
   List<DocumentRequest> _allDocuments = [];
@@ -94,9 +96,14 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen>
       return;
     }
 
-    final uri = Uri.parse(doc.releasedFilePath!);
-
     try {
+      // released_file_path is the file's place in the private
+      // released_documents bucket, not a web link: ask storage for a
+      // short-lived download link.
+      final uri = Uri.parse(
+        await _storage.getReleasedDocumentSignedUrl(doc.releasedFilePath!),
+      );
+
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         throw Exception('Could not launch download URL');
       }
@@ -104,7 +111,9 @@ class _ReleasedDocumentsScreenState extends State<ReleasedDocumentsScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error downloading file: $e'),
+            content: const Text(
+              "Couldn't download the file. Check your connection and try again.",
+            ),
             backgroundColor: Colors.red,
           ),
         );

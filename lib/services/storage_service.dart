@@ -60,12 +60,18 @@ class StorageService {
     return await _client.storage.from('released_documents').download(path);
   }
 
-  /// Returns a signed URL for the released document.
-  /// The browser will automatically download the file when opened.
+  /// Returns a signed URL for the released document, valid for an hour.
+  /// Opened in a browser, it downloads the file under its original name
+  /// (the upload timestamp prefix is dropped).
   Future<String> getReleasedDocumentSignedUrl(String path) async {
+    final fileName = path.split('/').last.replaceFirst(RegExp(r'^\d+-'), '');
     return _client.storage
         .from('released_documents')
-        .createSignedUrl(path, 3600);
+        .createSignedUrl(
+          path,
+          3600,
+          download: DownloadBehavior.named(fileName),
+        );
   }
 
   Future<void> deleteReleasedDocument(String path) async {

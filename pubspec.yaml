@@ -1,7 +1,7 @@
 name: smartschool
 description: SmartSchool - Student Academic Document Request with Chatbot Support
 publish_to: 'none'
-version: 1.0.20+20
+version: 1.0.21+21
 
 environment:
   sdk: ^3.11.5
