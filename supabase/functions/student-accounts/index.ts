@@ -137,15 +137,31 @@ function loginMail(s: Student, username: string, password: string, again: boolea
   const first = (s.first_name ?? "").trim() || s.full_name.split(" ")[0];
   const expires = `${TEMP_DAYS} days`;
   const intro = again
-    ? "Here are your SmartSchool login details again. The temporary password in any earlier email no longer works."
+    ? "Here are your SmartSchool login details again."
     : "The Registrar's Office made your SmartSchool account. Use these to log in:";
+  // Every send makes a new password. A different subject keeps each email
+  // out of the earlier one's Gmail thread, so the old password is not
+  // copied by mistake.
+  const sent = new Date().toLocaleString("en-US", {
+    timeZone: "Asia/Manila",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const warning = again
+    ? "Use the password in THIS email. Each new email makes a new password, " +
+      "so the password in any earlier email no longer works."
+    : "";
   return {
-    subject: "Your SmartSchool login details",
+    subject: `Your SmartSchool login details (sent ${sent})`,
     text:
       `Hi ${first},\n\n${intro}\n\n` +
+      (warning ? `${warning}\n\n` : "") +
       `Student: ${s.full_name} (${s.student_id})\n` +
       `Username: ${username}\n` +
-      `Temporary password: ${password}\n\n` +
+      `Temporary password: ${password}\n` +
+      `Sent: ${sent}\n\n` +
       `Get the app (Android): ${APP_DOWNLOAD_URL}\n` +
       `If your phone asks, allow installing from this source.\n` +
       `No Android phone? Use it in your browser: ${WEB_APP_URL}\n\n` +
@@ -157,6 +173,10 @@ function loginMail(s: Student, username: string, password: string, again: boolea
     html:
       `<p>Hi ${escapeHtml(first)},</p>` +
       `<p>${escapeHtml(intro)}</p>` +
+      (warning
+        ? `<p style="padding:10px 12px;background:#FFF6E0;border:1px solid #F2C46B;` +
+          `border-radius:8px;color:#6B4600"><b>${escapeHtml(warning)}</b></p>`
+        : "") +
       `<table style="border-collapse:collapse;font-size:14px">` +
       `<tr><td style="padding:4px 12px 4px 0;color:#5B6660">Student</td>` +
       `<td><b>${escapeHtml(s.full_name)} · ${escapeHtml(s.student_id)}</b></td></tr>` +
@@ -164,6 +184,8 @@ function loginMail(s: Student, username: string, password: string, again: boolea
       `<td><b style="font-family:monospace;font-size:16px">${escapeHtml(username)}</b></td></tr>` +
       `<tr><td style="padding:4px 12px 4px 0;color:#5B6660">Temporary password</td>` +
       `<td><b style="font-family:monospace;font-size:16px">${escapeHtml(password)}</b></td></tr>` +
+      `<tr><td style="padding:4px 12px 4px 0;color:#5B6660">Sent</td>` +
+      `<td>${escapeHtml(sent)}</td></tr>` +
       `</table>` +
       `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:18px 0 6px">` +
       `<tr><td style="border-radius:10px;background:#006633">` +

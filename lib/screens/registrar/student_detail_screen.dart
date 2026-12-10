@@ -348,8 +348,6 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
   // Helper Widget for a Row of Data
   // ==========================================
   /// The email on record (where login details go) and the username.
-  /// Addresses the system made from the name and ID are marked: the
-  /// student never gave them.
   List<Widget> _buildEmailRows() {
     final onRecord = (_student['personal_email'] ?? '').toString().trim();
     final generated = (_student['generated_email'] ?? '').toString().trim();
@@ -359,28 +357,6 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
 
     return [
       _buildRow('Email on record', onRecord.isEmpty ? 'None yet' : onRecord),
-      if (systemMade)
-        Padding(
-          padding: const EdgeInsets.only(left: 130, bottom: 6),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF6E0),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFFF2C46B)),
-            ),
-            child: Text(
-              'System-made from the name and Student ID, not given by the '
-              'student. Login details sent here may not reach them. '
-              'Scanning a form with their own email replaces it.',
-              style: GoogleFonts.poppins(
-                fontSize: 11.5,
-                height: 1.4,
-                color: const Color(0xFF6B4600),
-              ),
-            ),
-          ),
-        ),
       if (onRecord.isEmpty)
         Padding(
           padding: const EdgeInsets.only(left: 130, bottom: 6),
@@ -423,6 +399,9 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
     final controller = TextEditingController(text: current);
     final formKey = GlobalKey<FormState>();
     var sendNow = true;
+    final alreadySent =
+        (int.tryParse('${_student['login_sent_count'] ?? 0}') ?? 0) > 0 ||
+        _student['login_sent_at'] != null;
 
     final result = await showDialog<(String, bool)>(
       context: context,
@@ -477,6 +456,16 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
                     'Send the login details to this email now',
                     style: GoogleFonts.poppins(fontSize: 13),
                   ),
+                  subtitle: alreadySent && sendNow
+                      ? Text(
+                          'They were sent before. This makes a new password: '
+                          'the one in the earlier email stops working.',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11.5,
+                            color: const Color(0xFF8A5A00),
+                          ),
+                        )
+                      : null,
                 ),
               ],
             ),
@@ -528,6 +517,13 @@ class _StudentDetailScreenState extends State<StudentDetailScreen> {
             _student['id'].toString(),
           ]);
           final r = results.isEmpty ? null : results.first;
+          if (r?.status == 'sent') {
+            _student['login_sent_at'] = DateTime.now()
+                .toUtc()
+                .toIso8601String();
+            _student['login_sent_count'] =
+                (int.tryParse('${_student['login_sent_count'] ?? 0}') ?? 0) + 1;
+          }
           message = switch (r?.status) {
             'sent' => 'Saved. Login details sent to $email.',
             'skipped' => 'Saved. Login details not sent: ${r?.reason}.',
