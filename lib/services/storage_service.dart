@@ -37,22 +37,25 @@ class StorageService {
   // ============================================================
   // RELEASED DOCUMENTS (E-COPY)
   // ============================================================
-  Future<String> uploadReleasedDocument({
+  /// Uploads the Registrar's original (a PDF or a photo) for the
+  /// release-document function, which stamps it and releases the result.
+  /// Returns the path to pass to it.
+  Future<String> uploadReleaseOriginal({
     required String requestId,
     required String fileName,
-    required List<int> bytes,
+    required Uint8List bytes,
+    required String contentType,
   }) async {
     final safeName = fileName.replaceAll(RegExp(r'[^\w\.\-]'), '_');
     final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final path = '$requestId/$timestamp-$safeName';
-
-    final Uint8List data = bytes is Uint8List
-        ? bytes
-        : Uint8List.fromList(bytes);
-
+    final path = 'incoming/$requestId/$timestamp-$safeName';
     await _client.storage
         .from('released_documents')
-        .uploadBinary(path, data, fileOptions: const FileOptions(upsert: true));
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: true),
+        );
     return path;
   }
 

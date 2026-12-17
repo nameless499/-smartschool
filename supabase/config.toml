@@ -474,3 +474,10 @@ enabled = true
 # printout (an employer, the Registrar) needs no account.
 verify_jwt = false
 entrypoint = "./functions/verify-document/index.ts"
+
+[functions.release-document]
+enabled = true
+# Stamps and releases an e-copy. Called by the Registrar's app with their
+# own token; the function acts as them.
+verify_jwt = true
+entrypoint = "./functions/release-document/index.ts"

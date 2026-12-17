@@ -1,5 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:printing/printing.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -96,9 +100,8 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: _brandGreenDark),
-          onPressed: () => context.canPop()
-              ? context.pop()
-              : context.go(AppRoutes.landing),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go(AppRoutes.landing),
         ),
         title: Text(
           'Verify a Document',
@@ -339,31 +342,33 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 color: Colors.grey.shade100,
-                child: InteractiveViewer(
-                  maxScale: 5,
-                  child: Image.network(
-                    fileUrl,
-                    fit: BoxFit.contain,
-                    loadingBuilder: (context, child, progress) =>
-                        progress == null
-                        ? child
-                        : const Padding(
-                            padding: EdgeInsets.all(40),
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                color: _brandGreen,
-                              ),
+                child: _data['isPdf'] == true
+                    ? _PdfPages(url: fileUrl)
+                    : InteractiveViewer(
+                        maxScale: 5,
+                        child: Image.network(
+                          fileUrl,
+                          fit: BoxFit.contain,
+                          loadingBuilder: (context, child, progress) =>
+                              progress == null
+                              ? child
+                              : const Padding(
+                                  padding: EdgeInsets.all(40),
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      color: _brandGreen,
+                                    ),
+                                  ),
+                                ),
+                          errorBuilder: (context, error, stack) => Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              "Couldn't show the original here. Use Open full size.",
+                              style: GoogleFonts.poppins(fontSize: 13),
                             ),
                           ),
-                    errorBuilder: (context, error, stack) => Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        "Couldn't show the original here. Use Open full size.",
-                        style: GoogleFonts.poppins(fontSize: 13),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -411,5 +416,65 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
         ),
       ],
     ),
+  );
+}
+
+/// The pages of a PDF, drawn as pictures so they show on the phone and the
+/// website alike. If they can't be drawn, "Open full size" still works.
+class _PdfPages extends StatefulWidget {
+  final String url;
+
+  const _PdfPages({required this.url});
+
+  @override
+  State<_PdfPages> createState() => _PdfPagesState();
+}
+
+class _PdfPagesState extends State<_PdfPages> {
+  late final Future<List<Uint8List>> _pages = _load();
+
+  Future<List<Uint8List>> _load() async {
+    final response = await http.get(Uri.parse(widget.url));
+    if (response.statusCode != 200)
+      throw Exception('HTTP ${response.statusCode}');
+    return [
+      await for (final page in Printing.raster(response.bodyBytes, dpi: 110))
+        await page.toPng(),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Uint8List>>(
+    future: _pages,
+    builder: (context, snap) {
+      if (snap.hasError) {
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            "Couldn't show the original here. Use Open full size.",
+            style: GoogleFonts.poppins(fontSize: 13),
+          ),
+        );
+      }
+      if (!snap.hasData) {
+        return const Padding(
+          padding: EdgeInsets.all(40),
+          child: Center(
+            child: CircularProgressIndicator(color: Color(0xFF006633)),
+          ),
+        );
+      }
+      return InteractiveViewer(
+        maxScale: 5,
+        child: Column(
+          children: [
+            for (final (i, png) in snap.data!.indexed) ...[
+              if (i > 0) const SizedBox(height: 8),
+              Image.memory(png, fit: BoxFit.contain),
+            ],
+          ],
+        ),
+      );
+    },
   );
 }

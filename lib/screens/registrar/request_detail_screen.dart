@@ -2,7 +2,10 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show FunctionException, Supabase;
+import 'package:file_selector/file_selector.dart' show XTypeGroup, openFile;
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../repositories/document_request_repository.dart';
@@ -15,9 +18,19 @@ import '../../widgets/requirements_section.dart';
 import '../../config/constants.dart';
 import '../../utils/student_types.dart';
 
-/// Adds the check strip off the main thread (a full photo takes a moment).
-Uint8List _stampReleasedFile((Uint8List, String, String) a) =>
-    DocumentStamp.stamp(a.$1, code: a.$2, requestNumber: a.$3);
+/// A phone photo turned the right way up (phones often store photos
+/// sideways with a "rotate" tag, which a PDF ignores), as a JPEG.
+Uint8List _uprightJpeg(Uint8List photo) {
+  try {
+    final decoded = img.decodeImage(photo);
+    if (decoded == null) return photo;
+    return img.encodeJpg(img.bakeOrientation(decoded), quality: 90);
+  } catch (_) {
+    return photo;
+  }
+}
+
+enum _ReleaseSource { pdf, camera, gallery }
 
 class RequestDetailScreen extends StatefulWidget {
   final DocumentRequest request;
@@ -97,6 +110,9 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     }
   }
 
+  /// Releases the e-copy: the Registrar picks a PDF (or takes a photo of
+  /// the document), and the release-document function adds the QR code
+  /// and check code to every page and saves it as the released PDF.
   Future<void> _uploadReleasedDocument() async {
     if (_request.status != 'Completed') {
       _showSnack('Mark the request as "Completed" first', Colors.orange);
@@ -104,7 +120,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     }
 
     try {
-      final source = await showModalBottomSheet<ImageSource>(
+      final source = await showModalBottomSheet<_ReleaseSource>(
         context: context,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -114,21 +130,35 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Padding(
-                padding: EdgeInsets.all(16),
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
                 child: Text(
                   'Upload Released Document',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  'A QR code and check code are added to the bottom-right '
+                  'corner of every page. Leave about 3.5 cm empty there.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.picture_as_pdf_rounded),
+                title: const Text('Choose a PDF'),
+                subtitle: const Text('Recommended: from Word, Save As PDF'),
+                onTap: () => Navigator.pop(context, _ReleaseSource.pdf),
+              ),
               ListTile(
                 leading: const Icon(Icons.camera_alt),
                 title: const Text('Take a photo'),
-                onTap: () => Navigator.pop(context, ImageSource.camera),
+                onTap: () => Navigator.pop(context, _ReleaseSource.camera),
               ),
               ListTile(
                 leading: const Icon(Icons.photo_library),
-                title: const Text('Choose from gallery'),
-                onTap: () => Navigator.pop(context, ImageSource.gallery),
+                title: const Text('Choose a photo from the gallery'),
+                onTap: () => Navigator.pop(context, _ReleaseSource.gallery),
               ),
               const SizedBox(height: 8),
             ],
@@ -138,52 +168,83 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
 
       if (source == null) return;
 
-      final picker = ImagePicker();
-      final XFile? picked = await picker.pickImage(
-        source: source,
-        imageQuality: 90,
-        maxWidth: 2400,
-      );
+      final String fileName;
+      final Uint8List bytes;
+      final String contentType;
 
-      if (picked == null) return;
+      if (source == _ReleaseSource.pdf) {
+        final file = await openFile(
+          acceptedTypeGroups: const [
+            XTypeGroup(
+              label: 'PDF',
+              extensions: ['pdf'],
+              mimeTypes: ['application/pdf'],
+              uniformTypeIdentifiers: ['com.adobe.pdf'],
+            ),
+          ],
+        );
+        if (file == null) return;
+        setState(() => _isUpdating = true);
+        fileName = file.name;
+        bytes = await file.readAsBytes();
+        contentType = 'application/pdf';
+      } else {
+        final picked = await ImagePicker().pickImage(
+          source: source == _ReleaseSource.camera
+              ? ImageSource.camera
+              : ImageSource.gallery,
+          imageQuality: 90,
+          maxWidth: 2400,
+        );
+        if (picked == null) return;
+        setState(() => _isUpdating = true);
+        fileName = picked.name;
+        bytes = await compute(_uprightJpeg, await picked.readAsBytes());
+        contentType = 'image/jpeg';
+      }
 
-      final Uint8List photo = await picked.readAsBytes();
+      if (bytes.length > 15 * 1024 * 1024) {
+        _showSnack('The file is larger than 15 MB.', Colors.orange);
+        return;
+      }
 
-      setState(() => _isUpdating = true);
-
-      // Add the QR code and check code that let anyone holding a printout
-      // compare it with this original (see the Verify a document page).
-      final code = DocumentStamp.newCode();
-      final bytes = await compute(
-        _stampReleasedFile,
-        (photo, code, _request.requestNumber),
-      );
-      final fileName = DocumentStamp.jpgName(picked.name);
-
-      final path = await _storage.uploadReleasedDocument(
+      final sourcePath = await _storage.uploadReleaseOriginal(
         requestId: _request.id,
         fileName: fileName,
         bytes: bytes,
+        contentType: contentType,
       );
 
-      await Supabase.instance.client.from('document_verifications').insert({
-        'code': code,
-        'request_id': _request.id,
-        'file_path': path,
-      });
+      Map<String, dynamic> result;
+      try {
+        final response = await Supabase.instance.client.functions.invoke(
+          'release-document',
+          body: {
+            'requestId': _request.id,
+            'sourcePath': sourcePath,
+            'fileName': fileName,
+          },
+        );
+        result = Map<String, dynamic>.from(response.data as Map);
+      } on FunctionException catch (e) {
+        result = e.details is Map
+            ? Map<String, dynamic>.from(e.details as Map)
+            : const {};
+      }
 
-      // Releasing it retires the codes on any earlier copy.
-      await _repository.attachReleasedFile(
-        requestId: _request.id,
-        filePath: path,
-        fileName: fileName,
-        fileSize: bytes.length,
-        notes: 'Released by registrar',
-      );
+      if (result['success'] != true) {
+        _showSnack(
+          result['message']?.toString() ??
+              'Could not release the document. Please try again.',
+          Colors.red,
+        );
+        return;
+      }
 
       await _refreshRequest();
       _showSnack(
-        '✅ Released with check code ${DocumentStamp.display(code)}',
+        '✅ Released with check code '
+        '${DocumentStamp.display(result['code'].toString())}',
         Colors.green,
       );
     } catch (e) {

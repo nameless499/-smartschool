@@ -374,27 +374,6 @@ class DocumentRequestRepository {
   // RELEASED FILE METHODS (E-COPY)
   // ============================================================
 
-  Future<void> attachReleasedFile({
-    required String requestId,
-    required String filePath,
-    required String fileName,
-    required int fileSize,
-    String? notes,
-  }) async {
-    await _client
-        .from('document_requests')
-        .update({
-          'released_file_path': filePath,
-          'released_file_name': fileName,
-          'released_file_size': fileSize,
-          'released_notes': notes,
-          'status': 'Completed',
-          'released_at': DateTime.now().toIso8601String(),
-          'updated_at': DateTime.now().toIso8601String(),
-        })
-        .eq('id', requestId);
-  }
-
   Future<void> removeReleasedFile(String requestId) async {
     await _client
         .from('document_requests')

@@ -7,7 +7,7 @@
 // POST { code }
 //   -> { found: false }
 //   -> { found: true, status: "valid" | "replaced", documentName,
-//        studentName, requestNumber, releasedAt, fileUrl }
+//        studentName, requestNumber, releasedAt, fileUrl, isPdf }
 //
 // fileUrl is a 10-minute link to the original the Registrar released, so
 // the printout can be compared with it. It shows nothing the holder of the
@@ -85,6 +85,8 @@ Deno.serve(async (req) => {
       requestNumber: r.request_number ?? "",
       releasedAt: v.created_at,
       fileUrl: signed?.signedUrl ?? null,
+      // E-copies are PDFs; the first ones (1.0.22) were stamped photos.
+      isPdf: v.file_path.toLowerCase().endsWith(".pdf"),
     });
   } catch (error) {
     console.error("VERIFY DOCUMENT ERROR", error);
