@@ -434,9 +434,9 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
         ),
         content: Text(
           'They will become Former Students. They can still log in and '
-          'request documents for former students (e.g. Transcript of '
-          'Records, Honorable Dismissal), but not documents for current '
-          'students. If they enroll again, they become current students '
+          'request documents open to former students (e.g. Good Moral), '
+          'but not documents for current students. If they enroll again, '
+          'they become current students '
           '(Returnee).',
           style: GoogleFonts.poppins(fontSize: 12.5),
         ),
@@ -501,7 +501,8 @@ class _StudentRecordsScreenState extends State<StudentRecordsScreen> {
           children: [
             Text(
               'They will become Alumni. Alumni can request graduate '
-              'documents (Diploma, TOR for PRC, etc.) and can no longer '
+              'documents (Certificate of Graduation, TOR for employment, '
+              'etc.) and can no longer '
               'request documents for current students only.',
               style: GoogleFonts.poppins(fontSize: 12.5),
             ),

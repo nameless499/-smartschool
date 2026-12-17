@@ -308,6 +308,7 @@ class ChatAssistant {
     }
     if (_payRe.hasMatch(text)) return ChatOutcome(payReply());
     if (_listRe.hasMatch(text)) return ChatOutcome(listReply());
+    if (_officeOnlyReply(text) case final office?) return ChatOutcome(office);
 
     // Next, the answer to the step of a request in progress.
     final d = draft;
@@ -434,6 +435,81 @@ class ChatAssistant {
   ];
 
   static final _torRe = RegExp(r'\btors?\b|transcript');
+
+  /// Documents SmartSchool does not hand out, because the student can't use
+  /// an e-copy of them: sealed papers only the receiving office may open,
+  /// originals, and stamped copies. They are requested at the Registrar's
+  /// Office. Each is (what the student typed, its document names, what to
+  /// call it, why). The reply is only given while none of those names is
+  /// an active document type, so switching one back on in the database
+  /// makes it requestable in the chat again.
+  static final List<(RegExp, List<String>, String, String)> _officeOnly = [
+    (
+      RegExp(r'(\btors?\b|transcript).*(evaluat|\beval\b|transfer|\bprc\b|board|seal)'
+          r'|(evaluat|\beval\b|transfer|\bprc\b|board|seal).*(\btors?\b|transcript)'),
+      [
+        'Transcript of Records - Evaluation',
+        'Transcript of Records - PRC (First Request)',
+        'Transcript of Records - PRC (Second Request)',
+      ],
+      'A sealed Transcript of Records',
+      'A TOR for evaluation, transfer or the board exam (PRC) is sealed, and only the receiving school or office may open it',
+    ),
+    (
+      RegExp(r'\bdiplomas?\b'),
+      ['Diploma'],
+      'The Diploma',
+      'Only the original Diploma counts',
+    ),
+    (
+      RegExp(r'honou?rable dismissal|\bdismissal\b|transfer credential'),
+      ['Honorable Dismissal', 'Certification - Honorable Dismissal'],
+      'Honorable Dismissal',
+      'It is sent sealed to your new school',
+    ),
+    (
+      RegExp(r'form ?137|\bf137\b|\bsf ?10\b'),
+      ['Form 137'],
+      'Form 137',
+      'It is sent sealed from school to school',
+    ),
+    (
+      RegExp(r'\bcav\b|authentication'),
+      ['Authentication (CAV)', 'Certification - CAV'],
+      'Authentication (CAV)',
+      'It is stamped on the paper document itself',
+    ),
+    (
+      RegExp(r'true copy|\bctc\b'),
+      ['Certified True Copy'],
+      'A Certified True Copy',
+      'It is stamped on paper',
+    ),
+    (
+      RegExp(r'photocop|xerox'),
+      ['Photocopy'],
+      'A photocopy',
+      'It is a paper copy',
+    ),
+  ];
+
+  /// The reply for a message about a document handled only at the
+  /// Registrar's Office, or null.
+  BotReply? _officeOnlyReply(String text) {
+    for (final (re, names, label, why) in _officeOnly) {
+      if (re.hasMatch(text) && names.every((n) => typeByName(n) == null)) {
+        return BotReply(
+          title: "$label is handled at the Registrar's Office",
+          lines: [
+            'SmartSchool only gives out e-copies you can open and use yourself. '
+                "$why, so please request it in person at the Registrar's Office.",
+          ],
+          chips: [..._resume, _list],
+        );
+      }
+    }
+    return null;
+  }
 
   /// The document types a message is about, most likely first.
   List<DocumentType> matchDocuments(String text) {
@@ -568,6 +644,8 @@ class ChatAssistant {
         why,
         if (alt != null)
           'Instead, you can request **${alt.name}** (${shortFee(alt)}).',
+        if (t.name.startsWith('Transcript of Records'))
+          "If you need a sealed TOR (for evaluation or transfer), please request it at the Registrar's Office.",
         "If you think your record is wrong, please visit the Registrar's Office.",
       ],
       chips: [
@@ -598,23 +676,23 @@ class ChatAssistant {
   static const Map<String, List<String>> _preferred = {
     'Student': [
       'Certificate of Enrollment',
-      'Transcript of Records - Evaluation',
       'Certification - Good Moral',
+      'Certificate of Recognition',
     ],
     'Alumni': [
       'Certificate of Graduation',
       'Transcript of Records - Employment',
-      'Diploma',
+      'Certification - Good Moral',
     ],
     'Inactive': [
-      'Transcript of Records - Evaluation',
-      'Honorable Dismissal',
       'Certification - Good Moral',
+      'Certificate of Recognition',
+      'Certificate of Medium of Instruction',
     ],
     'Former': [
-      'Honorable Dismissal',
-      'Transcript of Records - Evaluation',
       'Certification - Good Moral',
+      'Certificate of Recognition',
+      'Certificate of Medium of Instruction',
     ],
   };
 
@@ -688,6 +766,11 @@ class ChatAssistant {
     );
   }
 
+  List<String> _purposesFor(DocumentType t) =>
+      t.name == 'Transcript of Records - Employment'
+      ? const ['Local employment', 'Employment abroad']
+      : _purposes;
+
   List<String> get _purposes => switch (student.category) {
     'Alumni' => const [
       'Employment',
@@ -717,7 +800,7 @@ class ChatAssistant {
   BotReply _askPurpose(DocumentType t) => BotReply(
     title: 'Sure! What is the ${t.name} for?',
     lines: const ['Pick one, or type your own reason.'],
-    chips: [for (final p in _purposes) ChatChip(p, 'purpose:$p'), _cancel],
+    chips: [for (final p in _purposesFor(t)) ChatChip(p, 'purpose:$p'), _cancel],
   );
 
   BotReply _askCopies(DocumentType t) => BotReply(
@@ -764,7 +847,7 @@ class ChatAssistant {
         lines: const [
           'Please type a short reason (at least 5 letters), or pick one.',
         ],
-        chips: [for (final p in _purposes) ChatChip(p, 'purpose:$p'), _cancel],
+        chips: [for (final p in _purposesFor(d.type)) ChatChip(p, 'purpose:$p'), _cancel],
       );
     }
     d.purpose = purpose;
@@ -977,6 +1060,10 @@ class ChatAssistant {
       'Documents this student can request (first copy / each extra copy):',
       for (final t in available.where((t) => !_isOthers(t)))
         '- ${t.name}: ${peso(t.basePrice)} / ${peso(t.additionalCopyPrice)}',
+      'SmartSchool only gives out e-copies. These are requested in person at '
+          "the Registrar's Office, not in SmartSchool:",
+      for (final (_, names, label, _) in _officeOnly)
+        if (names.every((n) => typeByName(n) == null)) '- $label',
     ];
     final open = requests.where(isOpen).take(3).toList();
     if (open.isNotEmpty) {

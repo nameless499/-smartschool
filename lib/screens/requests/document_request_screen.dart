@@ -834,9 +834,10 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
         ? 'Documents for graduates are available to you. Documents for '
               'current students only are hidden.'
         : isFormer
-        ? 'Documents for former students (e.g. Transcript of Records, '
-              'Honorable Dismissal) are available to you. Documents for '
-              'current students or graduates only are hidden.'
+        ? 'Documents open to former students (e.g. Good Moral) are '
+              'available to you. Documents for current students or '
+              'graduates only are hidden. Sealed documents such as '
+              'Honorable Dismissal are requested at the Registrar\'s Office.'
         : isInactive
         ? 'No enrollment form for this semester is on file yet, so '
               'documents for enrolled students (e.g. Certificate of '
