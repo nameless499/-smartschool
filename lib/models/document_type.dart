@@ -75,6 +75,25 @@ class DocumentType {
   double priceFor(int copies) =>
       copies < 1 ? 0 : basePrice + additionalCopyPrice * (copies - 1);
 
+  /// The two groups students choose from: the Transcript of Records, and
+  /// every other document under "Other Certificates".
+  static const torGroup = 'Transcript of Records';
+  static const otherGroup = 'Other Certificates';
+
+  String get group => name.startsWith(torGroup) ? torGroup : otherGroup;
+
+  /// [types] by [group], Transcript of Records first, each sorted by name.
+  /// Empty groups are left out.
+  static List<MapEntry<String, List<DocumentType>>> grouped(
+    Iterable<DocumentType> types,
+  ) => [
+    for (final g in const [torGroup, otherGroup])
+      if (types.where((t) => t.group == g).toList()
+            ..sort((a, b) => a.name.compareTo(b.name))
+          case final list when list.isNotEmpty)
+        MapEntry(g, list),
+  ];
+
   // 👇 Convenience getters
   bool get hasRequirements => requiredDocuments.isNotEmpty;
   int get requirementCount => requiredDocuments.length;

@@ -289,6 +289,18 @@ class _AppDrawerState extends State<AppDrawer> {
                   },
                 ),
 
+                _sectionLabel('DOCUMENTS'),
+
+                _item(
+                  icon: Icons.qr_code_scanner_rounded,
+                  label: 'Verify a Document',
+                  active: currentPath.startsWith(AppRoutes.verifyDocument),
+                  onTap: () {
+                    _closeDrawerIfNeeded(context);
+                    context.push(AppRoutes.verifyDocument);
+                  },
+                ),
+
                 _sectionLabel('ALUMNI'),
 
                 _item(

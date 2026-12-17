@@ -142,6 +142,39 @@ class LandingScreen extends StatelessWidget {
                       ),
                     ),
 
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: OutlinedButton.icon(
+                        onPressed: () => context.go(AppRoutes.verifyDocument),
+                        icon: const Icon(Icons.qr_code_scanner_rounded),
+                        label: Text(
+                          'Verify a document',
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _brandGreen,
+                          side: const BorderSide(color: _brandGreen),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Got a printed SmartSchool document? Check that it is real.',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+
                     const SizedBox(height: 48),
 
                     // ==========================================

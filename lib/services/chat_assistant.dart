@@ -734,8 +734,12 @@ class ChatAssistant {
       title: student.category == null
           ? 'Documents you can request'
           : 'Documents you can request as ${student.typeLabel}',
-      rows: [for (final t in docs) MapEntry(t.name, shortFee(t))],
-      lines: const ['Fees shown are for the first copy.'],
+      lines: [
+        for (final g in DocumentType.grouped(docs))
+          '**${g.key}**\n'
+              '${g.value.map((t) => '- ${t.name}: ${shortFee(t)}').join('\n')}',
+        'Fees shown are for the first copy.',
+      ],
       chips: [
         ..._resume,
         for (final t in popular.take(3))

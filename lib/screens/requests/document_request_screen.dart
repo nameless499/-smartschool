@@ -96,7 +96,7 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
         _isLoading = false;
 
         if (types.isNotEmpty && _selectedType == null) {
-          _selectedType = types.first;
+          _selectedType = DocumentType.grouped(types).first.value.first;
         }
       });
     } catch (e) {
@@ -811,6 +811,108 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
   // QUANTITY BUTTON
   // ============================================================
 
+  String _docLabel(DocumentType type) => type.availableTo == 'All'
+      ? '${type.name} - ₱${type.basePrice.toStringAsFixed(2)}'
+      : '${type.name} (${type.audienceLabel}) - ₱${type.basePrice.toStringAsFixed(2)}';
+
+  /// The document choice in two groups: Transcript of Records, and Other
+  /// Certificates. A group with one document is picked directly; a group
+  /// with several opens a list of them.
+  Widget _buildDocumentPicker() {
+    final groups = DocumentType.grouped(_documentTypes);
+    final selectedGroup = _selectedType?.group;
+
+    return Column(
+      children: [
+        for (final g in groups) ...[
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => setState(() {
+              if (selectedGroup != g.key) _selectedType = g.value.first;
+            }),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                color: selectedGroup == g.key
+                    ? _brandGreen.withValues(alpha: 0.06)
+                    : Colors.grey.shade50,
+                border: Border.all(
+                  color: selectedGroup == g.key
+                      ? _brandGreen
+                      : Colors.grey.shade200,
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        selectedGroup == g.key
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        color: _brandGreen,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          g.value.length == 1
+                              ? _docLabel(g.value.first)
+                              : g.key,
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (selectedGroup == g.key && g.value.length > 1) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: Colors.grey.shade200),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<DocumentType>(
+                          isExpanded: true,
+                          icon: const Icon(
+                            Icons.keyboard_arrow_down,
+                            color: _brandGreen,
+                          ),
+                          value: _selectedType,
+                          items: [
+                            for (final type in g.value)
+                              DropdownMenuItem(
+                                value: type,
+                                child: Text(
+                                  _docLabel(type),
+                                  style: GoogleFonts.poppins(fontSize: 14),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) =>
+                              setState(() => _selectedType = value),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+
   Widget _buildCategoryBanner() {
     final isAlumni = _studentCategory == 'Alumni';
     final isFormer = _studentCategory == 'Former';
@@ -1036,41 +1138,7 @@ class _DocumentRequestScreenState extends State<DocumentRequestScreen> {
 
                           const SizedBox(height: 8),
 
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            decoration: BoxDecoration(
-                              color: Colors.grey.shade50,
-                              border: Border.all(color: Colors.grey.shade200),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<DocumentType>(
-                                isExpanded: true,
-                                icon: const Icon(
-                                  Icons.keyboard_arrow_down,
-                                  color: _brandGreen,
-                                ),
-                                value: _selectedType,
-                                items: _documentTypes.map((type) {
-                                  return DropdownMenuItem(
-                                    value: type,
-                                    child: Text(
-                                      type.availableTo == 'All'
-                                          ? '${type.name} - ₱${type.basePrice.toStringAsFixed(2)}'
-                                          : '${type.name} (${type.audienceLabel}) - ₱${type.basePrice.toStringAsFixed(2)}',
-                                      style: GoogleFonts.poppins(fontSize: 14),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  );
-                                }).toList(),
-                                onChanged: (value) {
-                                  setState(() {
-                                    _selectedType = value;
-                                  });
-                                },
-                              ),
-                            ),
-                          ),
+                          _buildDocumentPicker(),
 
                           const SizedBox(height: 20),
 

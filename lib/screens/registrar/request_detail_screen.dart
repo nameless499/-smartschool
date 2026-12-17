@@ -1,16 +1,23 @@
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../repositories/document_request_repository.dart';
 import '../../repositories/payment_repository.dart';
 import '../../models/document_request.dart';
 import '../../models/payment.dart';
+import '../../services/document_stamp.dart';
 import '../../services/storage_service.dart';
 import '../../widgets/requirements_section.dart';
 import '../../config/constants.dart';
 import '../../utils/student_types.dart';
+
+/// Adds the check strip off the main thread (a full photo takes a moment).
+Uint8List _stampReleasedFile((Uint8List, String, String) a) =>
+    DocumentStamp.stamp(a.$1, code: a.$2, requestNumber: a.$3);
 
 class RequestDetailScreen extends StatefulWidget {
   final DocumentRequest request;
@@ -140,26 +147,45 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
 
       if (picked == null) return;
 
-      final Uint8List bytes = await picked.readAsBytes();
+      final Uint8List photo = await picked.readAsBytes();
 
       setState(() => _isUpdating = true);
 
+      // Add the QR code and check code that let anyone holding a printout
+      // compare it with this original (see the Verify a document page).
+      final code = DocumentStamp.newCode();
+      final bytes = await compute(
+        _stampReleasedFile,
+        (photo, code, _request.requestNumber),
+      );
+      final fileName = DocumentStamp.jpgName(picked.name);
+
       final path = await _storage.uploadReleasedDocument(
         requestId: _request.id,
-        fileName: picked.name,
+        fileName: fileName,
         bytes: bytes,
       );
 
+      await Supabase.instance.client.from('document_verifications').insert({
+        'code': code,
+        'request_id': _request.id,
+        'file_path': path,
+      });
+
+      // Releasing it retires the codes on any earlier copy.
       await _repository.attachReleasedFile(
         requestId: _request.id,
         filePath: path,
-        fileName: picked.name,
+        fileName: fileName,
         fileSize: bytes.length,
         notes: 'Released by registrar',
       );
 
       await _refreshRequest();
-      _showSnack('✅ Released document uploaded', Colors.green);
+      _showSnack(
+        '✅ Released with check code ${DocumentStamp.display(code)}',
+        Colors.green,
+      );
     } catch (e) {
       _showSnack('Upload error: $e', Colors.red);
     } finally {

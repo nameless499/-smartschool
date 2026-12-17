@@ -12,6 +12,7 @@ import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/change_password_screen.dart';
 import '../screens/auth/alumni_request_screen.dart';
 import '../screens/landing/landing_screen.dart';
+import '../screens/verify/verify_document_screen.dart';
 
 import '../screens/student/student_dashboard.dart';
 import '../screens/student/student_profile.dart';
@@ -54,6 +55,10 @@ class AppRoutes {
   static const String forgotPassword = '/forgot-password';
   static const String changePassword = '/change-password';
   static const String alumniRequest = '/alumni-request';
+
+  /// Checking a printed e-copy: public, for anyone, signed in or not.
+  /// The QR code on an e-copy opens /verify/<code>.
+  static const String verifyDocument = '/verify';
 
   static const String profile = '/profile';
 
@@ -102,6 +107,11 @@ class AppRoutes {
       final isAuthenticated = authProvider.isAuthenticated;
       final role = authProvider.role;
       final path = state.uri.path;
+
+      // Anyone may check a printed e-copy, signed in or not.
+      if (path == verifyDocument || path.startsWith('$verifyDocument/')) {
+        return null;
+      }
 
       if (isAuthenticated &&
           authProvider.profile == null &&
@@ -215,6 +225,18 @@ class AppRoutes {
         path: alumniRequest,
         name: 'alumniRequest',
         builder: (context, state) => const AlumniRequestScreen(),
+      ),
+      GoRoute(
+        path: verifyDocument,
+        name: 'verifyDocument',
+        builder: (context, state) => const VerifyDocumentScreen(),
+        routes: [
+          GoRoute(
+            path: ':code',
+            builder: (context, state) =>
+                VerifyDocumentScreen(code: state.pathParameters['code']),
+          ),
+        ],
       ),
       GoRoute(
         path: changePassword,

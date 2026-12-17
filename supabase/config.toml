@@ -467,3 +467,10 @@ entrypoint = "./functions/enrollment-ai-scanner/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/enrollment-ai-scanner/*.html" ]
+
+[functions.verify-document]
+enabled = true
+# Checks the code printed on a released e-copy. Public: whoever holds the
+# printout (an employer, the Registrar) needs no account.
+verify_jwt = false
+entrypoint = "./functions/verify-document/index.ts"
