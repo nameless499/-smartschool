@@ -293,6 +293,14 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
 
     final valid = _result == _Result.valid;
     final released = DateTime.tryParse(_data['releasedAt']?.toString() ?? '');
+    final requested = DateTime.tryParse(_data['requestedAt']?.toString() ?? '');
+    final studentStatus = switch (_data['studentCategory']) {
+      'Student' => 'Current Student',
+      'Inactive' => 'Inactive Student',
+      'Alumni' => 'Alumni',
+      'Former' => 'Former Student',
+      _ => null,
+    };
     final fileUrl = _data['fileUrl']?.toString();
 
     return _card(
@@ -320,7 +328,14 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
           const SizedBox(height: 16),
           _row('Document', _data['documentName']),
           _row('Name', _data['studentName']),
+          if (studentStatus != null)
+            _row('Student status', '$studentStatus (when requested)'),
           _row('Reference no.', _data['requestNumber']),
+          if (requested != null)
+            _row(
+              'Requested on',
+              DateFormat('MMMM d, y, h:mm a').format(requested.toLocal()),
+            ),
           _row(
             'Released on',
             released == null

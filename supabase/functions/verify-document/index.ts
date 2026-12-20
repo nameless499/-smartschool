@@ -7,7 +7,11 @@
 // POST { code }
 //   -> { found: false }
 //   -> { found: true, status: "valid" | "replaced", documentName,
-//        studentName, requestNumber, releasedAt, fileUrl, isPdf }
+//        studentName, studentCategory, requestNumber, requestedAt,
+//        releasedAt, fileUrl, isPdf }
+//
+// studentCategory is the student's status saved with the request
+// ('Student', 'Inactive', 'Alumni' or 'Former'), not today's.
 //
 // fileUrl is a 10-minute link to the original the Registrar released, so
 // the printout can be compared with it. It shows nothing the holder of the
@@ -61,7 +65,7 @@ Deno.serve(async (req) => {
       .select(
         "file_path, replaced_at, created_at, " +
           "document_requests(document_name, student_name, request_number, " +
-          "released_at, released_file_path)",
+          "student_category, created_at, released_at, released_file_path)",
       )
       .eq("code", code)
       .maybeSingle();
@@ -82,7 +86,9 @@ Deno.serve(async (req) => {
       status: current ? "valid" : "replaced",
       documentName: r.document_name ?? "",
       studentName: r.student_name ?? "",
+      studentCategory: r.student_category ?? null,
       requestNumber: r.request_number ?? "",
+      requestedAt: r.created_at ?? null,
       releasedAt: v.created_at,
       fileUrl: signed?.signedUrl ?? null,
       // E-copies are PDFs; the first ones (1.0.22) were stamped photos.
