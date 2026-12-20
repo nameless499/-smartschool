@@ -166,11 +166,117 @@ class ChatAssistant {
 
   RequestDraft? draft;
 
+  /// The document the chat is about, so "what does it mean?" has an answer.
+  String? _topic;
+
   ChatAssistant({
     required this.student,
     required this.types,
     this.requests = const [],
   });
+
+  /// Forgets the request in progress and the topic, for a new conversation.
+  void startOver() {
+    draft = null;
+    _topic = null;
+  }
+
+  // ============================================================
+  // WHAT EACH DOCUMENT IS
+  // ============================================================
+
+  static const Map<String, String> _meanings = {
+    'Certificate of Enrollment':
+        'It proves that you are currently enrolled. It is often asked for in scholarship, loan or job applications.',
+    'Certificate of Graduation':
+        'It proves that you finished your course and graduated. It is often asked for in job and board exam (PRC) applications.',
+    'Certificate of Medium of Instruction':
+        'It states the language used to teach your course, which is usually English. It is often asked for when you apply to study or work abroad.',
+    'Certificate of Recognition':
+        'It confirms an award or honor you received in school.',
+    'Certification - Good Moral':
+        'It states that you showed good behavior in school. It is often asked for when you transfer, or apply for a scholarship or job.',
+    'Certification - RLE Summary':
+        'RLE means Related Learning Experience: the hospital and community training in health courses such as Nursing. It lists the training you completed.',
+    'Special Order':
+        'It is a document from CHED that recognizes your graduation from your course. It is sometimes asked for in PRC applications.',
+    'Transcript of Records - Employment':
+        'It is the official list of the subjects you took, with your grades and units. This one is for job applications.',
+    'Transcript of Records - Evaluation':
+        'It is the official list of the subjects you took, with your grades and units.',
+    'Diploma':
+        'It is the official certificate that proves you completed your degree.',
+    'Honorable Dismissal':
+        'It shows that you left the school in good standing, so another school can accept you as a transferee.',
+    'Form 137':
+        'It is your permanent high school record, with your subjects and grades.',
+    'Authentication (CAV)':
+        'CAV means Certification, Authentication and Verification. It confirms that your school records are genuine, often for use abroad.',
+    'Certified True Copy':
+        'It is a copy the school stamps to certify that it is the same as the original.',
+  };
+
+  /// "What is ...", "what does ... mean", "ano ang ...".
+  static final _whatIsRe = RegExp(
+    r"\bwhat(\s+is|'s|s|\s+are|\s+does)\b|\bmean(s|ing)?\b|\bdefin|\bexplain\b|\bano\b|\bsabihin\b",
+  );
+
+  static const _askWords = {
+    'mean', 'means', 'meaning', 'explain', 'define', 'definition', 'sabihin',
+    'about', 'purpose', //
+  };
+  static const _questionWords = {'what', 'whats', "what's", 'ano', 'anong', 'saan'};
+  static const _pointWords = {
+    'it', 'its', 'that', 'this', 'yan', 'iyan', 'yun', 'iyon', 'ito', 'nito',
+    'niyan', 'nyan', //
+  };
+  static const _fillerWords = {
+    'i', 'is', 'are', 'does', 'do', 'the', 'of', 'for', 'used', 'use', 'a',
+    'document', 'certificate', 'certification', 'ok', 'okay', 'but', 'so',
+    'and', 'no', 'please', 'pls', 'plss', 'can', 'could', 'you', 'u', 'tell',
+    'me', 'ang', 'ng', 'sa', 'ba', 'po', 'ibig', 'para', 'yung', //
+  };
+
+  /// Whether [text] asks what the document already being talked about is:
+  /// "I mean what is the meaning", "what is it?", "ano ibig sabihin". Any
+  /// word that could be another subject means it does not.
+  static bool _asksAboutTopic(String text) {
+    final words = text
+        .replaceAll('\u2019', "'")
+        .replaceAll(RegExp(r"[^a-z' ]"), ' ')
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .toSet();
+    final known = words.every(
+      (w) =>
+          _askWords.contains(w) ||
+          _questionWords.contains(w) ||
+          _pointWords.contains(w) ||
+          _fillerWords.contains(w),
+    );
+    return known &&
+        (words.any(_askWords.contains) ||
+            (words.any(_questionWords.contains) &&
+                words.any(_pointWords.contains)));
+  }
+
+  /// What the document named [name] is, for a question about its meaning.
+  BotReply? _meaningReply(String name) {
+    final meaning = _meanings[name];
+    if (meaning == null) return null;
+    final t = typeByName(name);
+    return BotReply(
+      title: name,
+      lines: [meaning],
+      chips: draft != null
+          ? _resume
+          : [
+              if (t != null && canRequest(t))
+                ChatChip('Request it for me', 'req:${t.id}'),
+              const ChatChip('Other documents', 'list'),
+            ],
+    );
+  }
 
   // ============================================================
   // PRICES AND TEXT HELPERS
@@ -309,6 +415,11 @@ class ChatAssistant {
     if (_payRe.hasMatch(text)) return ChatOutcome(payReply());
     if (_listRe.hasMatch(text)) return ChatOutcome(listReply());
     if (_officeOnlyReply(text) case final office?) return ChatOutcome(office);
+    if (docs.isEmpty && _asksAboutTopic(text)) {
+      final topic = draft?.type.name ?? _topic;
+      final meaning = topic == null ? null : _meaningReply(topic);
+      if (meaning != null) return ChatOutcome(meaning);
+    }
 
     // Next, the answer to the step of a request in progress.
     final d = draft;
@@ -320,7 +431,13 @@ class ChatAssistant {
     if (docs.isNotEmpty) {
       final wantsInfo = _infoRe.hasMatch(text);
       final wantsRequest = !wantsInfo && _wantRe.hasMatch(text);
-      return ChatOutcome(_aboutDocuments(docs, request: wantsRequest));
+      return ChatOutcome(
+        _aboutDocuments(
+          docs,
+          request: wantsRequest,
+          explain: _whatIsRe.hasMatch(text),
+        ),
+      );
     }
 
     if (_reqAnyRe.hasMatch(text)) return ChatOutcome(_pickDocument());
@@ -334,6 +451,9 @@ class ChatAssistant {
       );
     }
 
+    // The AI's answer may be about something else; it gets the recent
+    // messages to follow the conversation.
+    _topic = null;
     return ChatOutcome(null, effect: ChatEffect.askAi, question: input.trim());
   }
 
@@ -498,9 +618,12 @@ class ChatAssistant {
   BotReply? _officeOnlyReply(String text) {
     for (final (re, names, label, why) in _officeOnly) {
       if (re.hasMatch(text) && names.every((n) => typeByName(n) == null)) {
+        _topic = names.first;
+        final meaning = _meanings[names.first];
         return BotReply(
           title: "$label is handled at the Registrar's Office",
           lines: [
+            if (meaning != null && _whatIsRe.hasMatch(text)) meaning,
             'SmartSchool only gives out e-copies you can open and use yourself. '
                 "$why, so please request it in person at the Registrar's Office.",
           ],
@@ -569,9 +692,14 @@ class ChatAssistant {
   // DOCUMENT ANSWERS
   // ============================================================
 
-  BotReply _aboutDocuments(List<DocumentType> docs, {required bool request}) {
+  /// [explain] adds what the document is, when that was the question.
+  BotReply _aboutDocuments(
+    List<DocumentType> docs, {
+    required bool request,
+    bool explain = false,
+  }) {
     final open = docs.where(canRequest).toList();
-    if (open.isEmpty) return blocked(docs.first);
+    if (open.isEmpty) return blocked(docs.first, explain: explain);
     if (open.length == 1) {
       return request ? startRequest(open.first) : _info(open.first);
     }
@@ -595,9 +723,11 @@ class ChatAssistant {
 
   BotReply _info(DocumentType t) {
     if (!canRequest(t)) return blocked(t);
+    _topic = t.name;
     return BotReply(
       title: t.name,
       lines: [
+        ?_meanings[t.name],
         [
           '- **Fee:** ${feeText(t)}',
           t.requiredDocuments.isEmpty
@@ -615,7 +745,8 @@ class ChatAssistant {
   }
 
   /// Why [t] can't be requested, and what to request instead.
-  BotReply blocked(DocumentType t) {
+  BotReply blocked(DocumentType t, {bool explain = false}) {
+    _topic = t.name;
     if (student.category == null) {
       return BotReply(
         tone: ChatTone.warn,
@@ -641,6 +772,7 @@ class ChatAssistant {
       tone: ChatTone.warn,
       title: "${t.name} isn't available for ${student.groupLabel}",
       lines: [
+        if (explain) ?_meanings[t.name],
         why,
         if (alt != null)
           'Instead, you can request **${alt.name}** (${shortFee(alt)}).',
@@ -798,6 +930,7 @@ class ChatAssistant {
   BotReply startRequest(DocumentType t) {
     if (!canRequest(t)) return blocked(t);
     draft = RequestDraft(t);
+    _topic = t.name;
     return _askPurpose(t);
   }
 
@@ -1063,7 +1196,8 @@ class ChatAssistant {
       if (student.course.isNotEmpty) 'Course: ${student.course}',
       'Documents this student can request (first copy / each extra copy):',
       for (final t in available.where((t) => !_isOthers(t)))
-        '- ${t.name}: ${peso(t.basePrice)} / ${peso(t.additionalCopyPrice)}',
+        '- ${t.name}: ${peso(t.basePrice)} / ${peso(t.additionalCopyPrice)}.'
+            '${_meanings[t.name] == null ? '' : ' ${_meanings[t.name]}'}',
       'SmartSchool only gives out e-copies. These are requested in person at '
           "the Registrar's Office, not in SmartSchool:",
       for (final (_, names, label, _) in _officeOnly)

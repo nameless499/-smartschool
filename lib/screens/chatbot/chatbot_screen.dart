@@ -76,7 +76,15 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
       final chatbotService = ChatbotService();
 
-      final response = await chatbotService.generateResponse(text, student);
+      final response = await chatbotService.generateResponse(
+        text,
+        student,
+        // Everything before the message being answered.
+        history: [
+          for (final m in _messages.take(_messages.length - 1))
+            (fromStudent: m['role'] == 'user', text: m['content'] ?? ''),
+        ],
+      );
 
       if (!mounted) return;
 

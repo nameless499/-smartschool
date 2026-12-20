@@ -141,7 +141,7 @@ class _FloatingChatbotState extends State<FloatingChatbot>
 
   void _showWelcomeMessage() {
     _messages.clear();
-    _assistant?.draft = null;
+    _assistant?.startOver();
 
     final welcome = _assistant?.welcome();
 
@@ -367,7 +367,7 @@ class _FloatingChatbotState extends State<FloatingChatbot>
 
       setState(() {
         _conversationId = id;
-        _assistant?.draft = null;
+        _assistant?.startOver();
 
         _messages
           ..clear()
@@ -560,6 +560,11 @@ class _FloatingChatbotState extends State<FloatingChatbot>
           outcome.question ?? '',
           _studentForAi(),
           context: assistant?.aiContext(),
+          // Everything before the message being answered.
+          history: [
+            for (final m in _messages.take(_messages.length - 1))
+              (fromStudent: m.isUser, text: m.content),
+          ],
         );
         return _ChatMessage.bot(
           answer,

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartschool/models/document_request.dart';
 import 'package:smartschool/models/document_type.dart';
 import 'package:smartschool/services/chat_assistant.dart';
+import 'package:smartschool/services/chatbot_service.dart';
 
 DocumentType doc(
   String id,
@@ -152,6 +153,67 @@ void main() {
     expect(o.effect, ChatEffect.askAi);
     expect(a.aiContext(), contains('Student type: Current Student'));
     expect(a.aiContext(), isNot(contains('Certificate of Graduation')));
+  });
+
+  test('"what is" and its follow-ups explain the document', () {
+    final a = assistantFor('Student', docs: [
+      ...types,
+      doc('moi', 'Certificate of Medium of Instruction', 150, 50, 'All'),
+    ]);
+    final first = a.reply('what is Certificate of Medium of instruction');
+    expect(first.reply!.toMarkdown(), contains('language used to teach'));
+    expect(first.reply!.toMarkdown(), contains('150.00'));
+
+    for (final q in [
+      'I mean what is the meaning',
+      'what is it?',
+      'What does it mean',
+      'ano ibig sabihin nito',
+    ]) {
+      final o = a.reply(q);
+      expect(o.effect, ChatEffect.none, reason: q);
+      expect(o.reply!.toMarkdown(), contains('language used to teach'),
+          reason: q);
+    }
+
+    // Another subject is not answered with the document's meaning.
+    expect(a.reply('what is the meaning of scholarship').effect,
+        ChatEffect.askAi);
+    // With nothing being talked about, the AI gets it.
+    expect(assistantFor('Student').reply('what is the meaning').effect,
+        ChatEffect.askAi);
+  });
+
+  test('a meaning can be asked in the middle of a request', () {
+    final a = assistantFor('Student')..act('req:gm');
+    final o = a.reply('what does that mean');
+    expect(o.reply!.toMarkdown(), contains('good behavior'));
+    expect(actions(o), ['resume']);
+    a.reply('For my scholarship');
+    expect(a.draft!.purpose, 'For my scholarship');
+  });
+
+  test('documents the student cannot request here are still explained', () {
+    final a = assistantFor('Student');
+    expect(a.reply('what is a diploma?').reply!.toMarkdown(),
+        contains('completed your degree'));
+    expect(a.reply('what is a certificate of graduation').reply!.toMarkdown(),
+        contains('finished your course'));
+    expect(a.reply('what is the meaning').reply!.toMarkdown(),
+        contains('finished your course'));
+  });
+
+  test('the AI gets the conversation before the question', () {
+    final p = ChatbotService.buildPrompt('how much is that', null, [], null,
+        history: [
+          (fromStudent: true, text: 'what is good moral'),
+          (fromStudent: false, text: 'x' * 900),
+        ]);
+    expect(p, contains('Student: what is good moral'));
+    expect(p, contains('${'x' * 400}...'));
+    expect(p, isNot(contains('x' * 401)));
+    expect(ChatbotService.buildPrompt('hi', null, [], null),
+        isNot(contains('Conversation so far:')));
   });
 
   test('an account without a student record cannot request restricted '
