@@ -166,42 +166,43 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
           style: GoogleFonts.poppins(fontSize: 13, color: Colors.grey.shade700),
         ),
         const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _codeController,
-                textCapitalization: TextCapitalization.characters,
-                onSubmitted: (_) => _check(),
-                style: GoogleFonts.poppins(
-                  fontSize: 18,
-                  letterSpacing: 2,
-                  fontWeight: FontWeight.w600,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'e.g. 7KQ2M-9XD4P',
-                  hintStyle: GoogleFonts.poppins(
-                    fontSize: 16,
-                    letterSpacing: 1,
-                    color: Colors.grey.shade400,
+        // The button is always as tall as the code box.
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _codeController,
+                  textCapitalization: TextCapitalization.characters,
+                  onSubmitted: (_) => _check(),
+                  style: GoogleFonts.poppins(
+                    fontSize: 18,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.w600,
                   ),
-                  filled: true,
-                  fillColor: Colors.grey.shade50,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: Colors.grey.shade200),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: Colors.grey.shade200),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. 7KQ2M-9XD4P',
+                    hintStyle: GoogleFonts.poppins(
+                      fontSize: 16,
+                      letterSpacing: 1,
+                      color: Colors.grey.shade400,
+                    ),
+                    filled: true,
+                    fillColor: Colors.grey.shade50,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: Colors.grey.shade200),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: Colors.grey.shade200),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-              height: 56,
-              child: ElevatedButton(
+              const SizedBox(width: 12),
+              ElevatedButton(
                 onPressed: _checking ? null : _check,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _brandGreen,
@@ -215,8 +216,8 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
                   style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     ),
@@ -329,12 +330,13 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
           _row('Document', _data['documentName']),
           _row('Name', _data['studentName']),
           if (studentStatus != null)
-            _row('Student status', '$studentStatus (when requested)'),
+            _row('Student status', studentStatus, note: 'when requested'),
           _row('Reference no.', _data['requestNumber']),
           if (requested != null)
             _row(
               'Requested on',
-              DateFormat('MMMM d, y, h:mm a').format(requested.toLocal()),
+              DateFormat('MMMM d, y').format(requested.toLocal()),
+              note: DateFormat('h:mm a').format(requested.toLocal()),
             ),
           _row(
             'Released on',
@@ -357,6 +359,10 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 color: Colors.grey.shade100,
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade300),
+                ),
                 child: _data['isPdf'] == true
                     ? _PdfPages(url: fileUrl)
                     : InteractiveViewer(
@@ -396,7 +402,10 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
                 ),
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
                 label: const Text('Open full size'),
-                style: TextButton.styleFrom(foregroundColor: _brandGreen),
+                style: TextButton.styleFrom(
+                  foregroundColor: _brandGreen,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                ),
               ),
             ),
           ],
@@ -405,13 +414,19 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
     );
   }
 
-  Widget _row(String label, Object? value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
+  /// One line of details. The label and the value sit on the same text line,
+  /// and [note] goes in smaller grey text under the value.
+  Widget _row(String label, Object? value, {String? note}) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 9),
+    decoration: BoxDecoration(
+      border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+    ),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       children: [
         SizedBox(
-          width: 120,
+          width: 112,
           child: Text(
             label,
             style: GoogleFonts.poppins(
@@ -421,12 +436,25 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
           ),
         ),
         Expanded(
-          child: Text(
-            value?.toString() ?? '',
-            style: GoogleFonts.poppins(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value?.toString() ?? '',
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (note != null)
+                Text(
+                  note,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+            ],
           ),
         ),
       ],
