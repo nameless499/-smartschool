@@ -55,8 +55,9 @@ export class StampError extends Error {}
 const A4: [number, number] = [595.28, 841.89];
 
 /**
- * [bytes] as a PDF with the check box on every page. A photo becomes a
- * one-page A4 PDF first, with room left at the bottom for the box.
+ * [bytes] as a PDF with the check box on every page. A picture becomes a
+ * one-page PDF first, as wide as A4 and filled edge to edge; the box goes
+ * over its bottom-right corner, as it does on a PDF.
  */
 export async function toStampedPdf(
   bytes: Uint8Array,
@@ -84,19 +85,14 @@ export async function toStampedPdf(
     const image = kind === "jpg"
       ? await doc.embedJpg(bytes)
       : await doc.embedPng(bytes);
-    const page = doc.addPage(A4);
-    const margin = 28;
-    const bottom = 120; // room for the check box
-    const boxW = A4[0] - 2 * margin;
-    const boxH = A4[1] - margin - bottom;
-    const s = Math.min(boxW / image.width, boxH / image.height);
-    const w = image.width * s;
-    const h = image.height * s;
-    page.drawImage(image, {
-      x: (A4[0] - w) / 2,
-      y: A4[1] - margin - h,
-      width: w,
-      height: h,
+    // The page takes the picture's own shape, so the picture fills it.
+    const pageW = image.width > image.height ? A4[1] : A4[0];
+    const pageH = (pageW * image.height) / image.width;
+    doc.addPage([pageW, pageH]).drawImage(image, {
+      x: 0,
+      y: 0,
+      width: pageW,
+      height: pageH,
     });
   }
 

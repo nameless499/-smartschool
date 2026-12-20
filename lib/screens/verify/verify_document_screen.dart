@@ -329,8 +329,7 @@ class _VerifyDocumentScreenState extends State<VerifyDocumentScreen> {
           const SizedBox(height: 16),
           _row('Document', _data['documentName']),
           _row('Name', _data['studentName']),
-          if (studentStatus != null)
-            _row('Student status', studentStatus, note: 'when requested'),
+          if (studentStatus != null) _row('Student status', studentStatus),
           _row('Reference no.', _data['requestNumber']),
           if (requested != null)
             _row(

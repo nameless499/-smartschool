@@ -9,7 +9,7 @@
 //   -> { success: true, code, path, fileName }
 //   -> { success: false, message }   (a problem to show the Registrar)
 //
-// The function turns a photo into a one-page A4 PDF, adds a QR code and a
+// The function turns a photo into a one-page PDF, adds a QR code and a
 // check code to the bottom-right corner of every page (stamp.ts), saves
 // the stamped PDF as the request's released file, records the code for
 // the verify-document function, and deletes the uploaded original.
